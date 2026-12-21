@@ -1,5 +1,21 @@
 # Ändringar
 
+## 2.0.0
+
+- Fota maten eller ett kvitto och låt AI-tjänsten läsa av bilden
+- Skanna streckkod med kameran
+- Knapp i påminnelsen som loggar shaken direkt, och ångra-knapp efter loggning
+- Logga med rösten: "jag åt", "jag drack" eller "logga"
+- Graf över kalorier och vikt, målvikt med beräknat datum
+- Högre mål på dagar med tungt pass
+- Kolhydrater och fett
+- Veckomeny som styr förslag och inköpslista
+- Recept från länk
+- Matlådor i kyl och frys
+- Nya shakes från AI av det som finns hemma
+- Varor som alltid ska finnas hemma
+- Inköpslistan i telefonen när du kommer till affären
+
 ## 1.1.1
 
 - Rättat: menyn täckte det sista på varje sida

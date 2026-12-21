@@ -26,6 +26,13 @@ Tryck på **Logga något annat** under I dag.
 
 Söktexten skickas till Open Food Facts, och AI-frågor till den AI-tjänst du har valt. Inget annat från appen skickas med. Data från [Open Food Facts](https://openfoodfacts.org) har licensen ODbL och läggs in av frivilliga, så rimlighetskolla värdena.
 
+## Bilder, röst och notiser
+
+- **Bilder** kräver en AI-tjänst som kan läsa bilder. Bilden läggs i mappen `media/kaloriappen` medan AI:n svarar och tas sedan bort. Streckkoder läses av i telefonen.
+- **Röst** slås på under Mål. Säg till exempel "jag drack en chokladshake". Använder du en AI som röstassistent behöver **Hantera kommandon lokalt först** vara på. Du får en notis med vad som loggades.
+- **Egen automation** kan logga genom att skicka händelsen `kaloriappen_logga` med `text: en chokladshake`.
+- **Affären** måste finnas som zon i Home Assistant, och telefonen måste dela plats. Skapa zonen under Inställningar > Områden, etiketter och zoner.
+
 ## Sensorer
 
 | Sensor | Innehåll |
@@ -50,7 +57,7 @@ entities:
   - sensor.kaloriappen_gar_ut
 ```
 
-### Inköpslistan i telefonen när du kommer till affären
+### Egen automation för inköpslistan vid affären
 
 Skapa en zon för affären och byt ut `person.jag`, `zone.affaren` och telefonens namn.
 

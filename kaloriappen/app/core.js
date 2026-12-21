@@ -56,6 +56,9 @@
     ['juice', 'Apelsinjuice', 'ml', 45, 0.7, 'Mejeri och ägg', 10, 1000]
   ];
 
+  /* Kolhydrater och fett, samma bas som ovan */
+  const KF = { banan: [23, 0.3], avokado: [3, 23], lok: [8, 0.1], paprika: [7, 0.4], gurka: [6, 0.4], potatis: [16, 0.1], brod: [15.5, 1.5], tortilla: [30, 5], mjolk: [4.8, 3], yoghurt: [4.5, 9], gradde: [4, 15], graddfil: [4, 11.5], ost: [0.5, 29], smor: [0.7, 80], agg: [0.3, 5.6], keso: [3, 4], kyckling: [0, 9], fars: [0, 12.5], kottbullar: [8, 15.5], falukorv: [6, 21], skinka: [1, 3], lax: [0, 13.5], gronsaker: [6, 0.5], blabar: [10, 0.5], mango: [14, 0.4], glass: [22, 11], havre: [59, 7], jordnot: [13, 51], granola: [62, 16], honung: [80, 0], ris: [79, 0.7], pasta: [72, 1.8], tomat: [4, 0.2], pesto: [6, 44], kokos: [2.5, 18.5], curry: [12, 6], tacokrydda: [14, 1.5], salsa: [8, 0.3], ketchup: [23, 0.1], lingon: [41, 0.3], olja: [0, 90], protein: [7, 6], kakao: [14, 21], notter: [27, 46], juice: [10, 0.1] };
+
   /* typ: frukost, mat (lunch/middag), mellis, shake, till (gott bredvid)
      g = tillbehör som passar till rätten */
   const MEALS = [
@@ -130,19 +133,33 @@
       v: 1, seq: 0,
       settings: {
         kon: 'man', alder: 30, langd: 175, vikt: 70, aktivitet: 1.55, overskott: 300, goal: 0, klar: false,
-        dagar: 4, todo: '', notify: '', ai: '', tider: ['10:30', '15:00', '20:30'], autolista: false
+        dagar: 4, todo: '', notify: '', ai: '', tider: ['10:30', '15:00', '20:30'], autolista: false,
+        extra: 0, tunga: [], malvikt: 0, rost: false, person: '', affar: []
       },
-      ing: {}, meals: {}, pantry: [], log: [], list: [], weights: [], haRemove: [], valt: false
+      ing: {}, meals: {}, pantry: [], log: [], list: [], weights: [], haRemove: [], valt: false,
+      menu: {}, boxes: [], heavy: {}, goals: {}, nag: {}
     };
-    for (const [id, n, u, kcal, p, sec, shelf, pack] of ING) s.ing[id] = { n, u, kcal, p, sec, shelf, pack, on: true };
+    for (const [id, n, u, kcal, p, sec, shelf, pack] of ING) s.ing[id] = { n, u, kcal, p, k: KF[id][0], f: KF[id][1], sec, shelf, pack, on: true, min: 0 };
     for (const [id, n, t, items, how, g] of MEALS) s.meals[id] = { n, t, items, how, g, on: true, fav: false };
     s.settings.goal = calcGoal(s.settings);
+    return s;
+  }
+
+  /* Fyller på fält som saknas i data från äldre versioner */
+  function upgrade(d) {
+    const i = initial(), s = { ...i, ...d, settings: { ...i.settings, ...d.settings } };
+    for (const id in s.ing) { const g = s.ing[id], kf = KF[id] || [0, 0]; if (g.k == null) g.k = kf[0]; if (g.f == null) g.f = kf[1]; if (g.min == null) g.min = 0; }
+    for (const l of s.log) if (l.k == null) { const c = l.meal && s.meals[l.meal] ? calc(s, s.meals[l.meal], l.portion || 1) : { k: 0, f: 0 }; l.k = c.k; l.f = c.f; }
     return s;
   }
 
   /* Mifflin-St Jeor gånger aktivitet, plus överskott, avrundat till 50 */
   const maintenance = p => Math.round((10 * p.vikt + 6.25 * p.langd - 5 * p.alder + (p.kon === 'man' ? 5 : -161)) * p.aktivitet);
   const calcGoal = p => Math.round((maintenance(p) + p.overskott) / 50) * 50;
+  const heavyDay = (s, day) => day in s.heavy ? s.heavy[day] : s.settings.tunga.includes(parse(day).getDay());
+  const goalFor = (s, day) => s.settings.goal + (s.settings.extra && heavyDay(s, day) ? s.settings.extra : 0);
+  const fatGoal = s => Math.round(s.settings.goal * 0.3 / 9 / 5) * 5;
+  const carbGoal = s => Math.round((s.settings.goal - proteinGoal(s.settings) * 4 - fatGoal(s) * 9) / 4 / 5) * 5;
   const proteinGoal = p => Math.round(p.vikt * 1.8 / 5) * 5;
 
   function fmtQty(q, u) {
@@ -153,16 +170,17 @@
   }
 
   function calc(s, meal, portion) {
-    let kcal = 0, p = 0; const items = {};
+    let kcal = 0, p = 0, k = 0, f = 0; const items = {};
     for (const id in meal.items) {
       const i = s.ing[id]; if (!i) continue;
       let q = meal.items[id] * portion;
       q = i.u === 'st' ? (q < 0.5 ? r1(q) : Math.round(q * 2) / 2) : q >= 20 ? Math.round(q / 5) * 5 : Math.round(q);
       items[id] = q;
-      const f = i.u === 'st' ? q : q / 100;
-      kcal += i.kcal * f; p += i.p * f;
+      const d = i.u === 'st' ? q : q / 100;
+      kcal += i.kcal * d; p += i.p * d; k += (i.k || 0) * d; f += (i.f || 0) * d;
     }
-    return { items, kcal: Math.round(kcal), p: Math.round(p) };
+    const x = meal.x; if (x) { kcal += x.kcal * portion; p += x.p * portion; k += x.k * portion; f += x.f * portion; }
+    return { items, kcal: Math.round(kcal), p: Math.round(p), k: Math.round(k), f: Math.round(f) };
   }
 
   /* ---------- Hemma ---------- */
@@ -188,17 +206,17 @@
     return s.pantry.filter(b => s.ing[b.ing] && diffDays(b.bb, day) <= days).sort((a, b) => a.bb < b.bb ? -1 : 1)
       .map(b => ({ ...b, n: s.ing[b.ing].n, left: diffDays(b.bb, day) }));
   }
-  const usable = (s, m) => m && m.on && Object.keys(m.items).length > 0 && Object.keys(m.items).every(id => s.ing[id] && s.ing[id].on);
+  const usable = (s, m) => m && m.on && (Object.keys(m.items).length > 0 || m.x) && Object.keys(m.items).every(id => s.ing[id] && s.ing[id].on);
 
   /* ---------- Dagen ---------- */
   function today(s, now) {
     const day = dayOf(now), h = hourOf(now), log = s.log.filter(l => l.day === day);
-    const eaten = log.reduce((a, l) => a + l.kcal, 0), p = log.reduce((a, l) => a + l.p, 0);
+    const eaten = log.reduce((a, l) => a + l.kcal, 0), sum = x => log.reduce((a, l) => a + (l[x] || 0), 0), p = sum('p'), goal = goalFor(s, day);
     /* En liten dryck räknas inte som en hel måltid */
     const per = {}; for (const l of log) per[l.slot] = (per[l.slot] || 0) + l.kcal;
-    const done = new Set(SLOTS.filter(x => (per[x.id] || 0) >= x.w * s.settings.goal * 0.4).map(x => x.id));
+    const done = new Set(SLOTS.filter(x => (per[x.id] || 0) >= x.w * goal * 0.4).map(x => x.id));
     const pending = SLOTS.filter(x => x.slut > h && !done.has(x.id));
-    return { day, h, log, eaten, p, goal: s.settings.goal, rem: s.settings.goal - eaten, pending };
+    return { day, h, log, eaten, p, k: sum('k'), f: sum('f'), goal, rem: goal - eaten, pending };
   }
   const slotAt = h => SLOTS.find(x => x.slut > h) || SLOTS[4];
 
@@ -228,9 +246,10 @@
       if (b) { const left = diffDays(b.bb, day); if (left <= 3) hurry.push({ ing: g, left }); }
     }
     const last = ctx.last[id], ago = last ? diffDays(day, last) : 99;
-    let v = 50 - best.pen + have / n * 26 + (missing.length ? 0 : 10);
+    let v = 50 - best.pen + (n ? have / n : 1) * 26 + (missing.length ? 0 : 10);
     v += Math.min(26, hurry.reduce((a, x) => a + (x.left <= 1 ? 14 : 7), 0));
     v += Math.min(20, Math.log2(1 + (ctx.c[id] || 0)) * 6) + (m.fav ? 10 : 0);
+    if (ctx.used) v -= (ctx.used[id] || 0) * (m.t === 'mat' ? 24 : 9);
     v -= ago <= 0 ? 30 : ago === 1 ? 14 : ago === 2 ? 6 : 0;
     return { id, meal: m, target, ...best, missing, hurry, count: ctx.c[id] || 0, score: v };
   }
@@ -239,7 +258,7 @@
     return Object.keys(s.meals).filter(id => typer.includes(s.meals[id].t) && usable(s, s.meals[id]))
       .map(id => score(s, id, target, ctx)).sort((a, b) => b.score - a.score);
   }
-  const context = (s, now) => { const day = dayOf(now); return { day, pantry: clone(s.pantry), ...habits(s, day) }; };
+  const context = (s, now) => { const day = dayOf(now); return { day, pantry: clone(s.pantry), boxes: clone(s.boxes), ...habits(s, day) }; };
 
   /* Målet för nästa måltid: det som är kvar, fördelat på dagens återstående måltider */
   function nextTarget(t) {
@@ -254,11 +273,17 @@
     const t = today(s, now), { slot, kcal } = nextTarget(t);
     const typer = hunger === 'inte' ? ['shake'] : hunger === 'lite' ? ['mellis', 'shake'] : slot.typer;
     const target = hunger === 'lite' ? Math.min(kcal, 550) : hunger === 'inte' ? Math.min(kcal, 800) : kcal;
-    return { slot, target, hunger, list: rank(s, typer, target, context(s, now)) };
+    const ctx = context(s, now), list = rank(s, typer, target, ctx), plan = hunger === 'hungrig' && s.menu[t.day] && s.menu[t.day][slot.id];
+    if (plan && plan.meal && usable(s, s.meals[plan.meal])) { const x = { ...score(s, plan.meal, target, ctx), planned: true }; return { slot, target, hunger, list: [x, ...list.filter(y => y.id !== x.id)] }; }
+    return { slot, target, hunger, list };
   }
 
   function pickInto(s, slot, target, ctx) {
-    const r = rank(s, slot.typer, target, ctx)[0]; if (!r) return null;
+    const m = s.menu[ctx.day] && s.menu[ctx.day][slot.id];
+    if (m && !m.meal) return { slot, target, skip: true, kcal: Math.round(target), items: {}, meal: { n: 'Äter ute' } };
+    const box = !m && slot.typer.includes('mat') && ctx.boxes.filter(b => b.left > 0 && b.bb >= ctx.day).sort((a, b) => a.bb < b.bb ? -1 : 1)[0];
+    if (box) { box.left--; return { slot, target, box: box.id, id: box.meal, meal: { n: 'Matlåda: ' + box.n, t: 'mat', g: [] }, items: {}, kcal: box.kcal, p: box.p, portion: 1, missing: [], hurry: [], side: null }; }
+    const r = m && usable(s, s.meals[m.meal]) ? score(s, m.meal, target, ctx) : rank(s, slot.typer, target, ctx)[0]; if (!r) return null;
     let side = null;
     if (target - r.kcal > 120) {
       const opts = (r.meal.g || []).filter(g => usable(s, s.meals[g])).map(g => score(s, g, target - r.kcal, ctx)).sort((a, b) => b.score - a.score);
@@ -276,7 +301,7 @@
       if (!x) continue;
       for (const part of [x, x.side]) if (part) {
         for (const g in part.items) take(ctx.pantry, g, part.items[g], ctx.day);
-        ctx.last[part.id] = ctx.day; rem -= part.kcal;
+        if (part.id) ctx.last[part.id] = ctx.day; rem -= part.kcal;
       }
       out.push(x);
     }
@@ -291,13 +316,13 @@
     for (const l of s.list) if (!l.done && l.ing && s.ing[l.ing]) ctx.pantry.push({ ing: l.ing, q: l.q, bought: t.day, bb: addDays(t.day, s.ing[l.ing].shelf) });
     for (let d = 0; d <= days; d++) {
       ctx.day = addDays(t.day, d);
-      const slots = d ? SLOTS : t.pending; let rem = d ? t.goal : t.rem, w = slots.reduce((a, x) => a + x.w, 0);
+      const slots = d ? SLOTS : t.pending; let rem = d ? goalFor(s, ctx.day) : t.rem, w = slots.reduce((a, x) => a + x.w, 0);
       for (const slot of slots) {
         if (rem < 120) break;
         const x = pickInto(s, slot, Math.min(slot.max || 1300, rem * slot.w / w), ctx); w -= slot.w;
         if (!x) continue;
         for (const part of [x, x.side]) if (part) {
-          rem -= part.kcal; ctx.last[part.id] = ctx.day;
+          rem -= part.kcal; if (part.id) ctx.last[part.id] = ctx.day;
           for (const g in part.items) {
             const i = s.ing[g], miss = take(ctx.pantry, g, part.items[g], ctx.day).left;
             if (miss <= 0.05) continue;
@@ -313,6 +338,64 @@
     }
     return Object.values(out).map(o => ({ ...o, prio: o.first <= 1 ? 1 : o.first <= 3 ? 2 : 3 }))
       .sort((a, b) => a.prio - b.prio || SECTIONS.indexOf(s.ing[a.ing].sec) - SECTIONS.indexOf(s.ing[b.ing].sec));
+  }
+  /* Veckomeny: spelar upp veckan som om det som saknas köps hem */
+  function makeMenu(s, now, days = 7) {
+    const t = today(s, now), ctx = context(s, now), out = {}; ctx.used = {};
+    for (let d = 0; d < days; d++) {
+      const day = ctx.day = addDays(t.day, d), slots = d ? SLOTS : t.pending; let rem = d ? goalFor(s, day) : t.rem, w = slots.reduce((a, x) => a + x.w, 0);
+      out[day] = {};
+      for (const slot of slots) {
+        if (rem < 120) break;
+        const old = s.menu[day] && s.menu[day][slot.id], keep = old && old.fix, target = Math.min(slot.max || 1300, rem * slot.w / w); w -= slot.w;
+        if (keep) { out[day][slot.id] = old; if (!old.meal) { rem -= target; continue; } }
+        const r = keep && usable(s, s.meals[old.meal]) ? score(s, old.meal, target, ctx) : rank(s, slot.typer, target, ctx)[0];
+        if (!r) continue;
+        out[day][slot.id] = { meal: r.id, fix: !!keep }; rem -= r.kcal; ctx.last[r.id] = day; ctx.used[r.id] = (ctx.used[r.id] || 0) + 1;
+        for (const g in r.items) { const i = s.ing[g], left = take(ctx.pantry, g, r.items[g], day).left; if (left > 0.05) ctx.pantry.push({ ing: g, q: r1(Math.ceil(left / i.pack) * i.pack - left), bought: day, bb: addDays(day, i.shelf) }); }
+      }
+    }
+    return out;
+  }
+  /* Menyn med mängder och summa per dag */
+  function menuDays(s, now) {
+    const t = today(s, now), ctx = context(s, now);
+    return Object.keys(s.menu).filter(d => d >= t.day).sort().map(day => {
+      ctx.day = day; const now0 = day === t.day, slots = now0 ? t.pending : SLOTS, goal = goalFor(s, day);
+      let rem = now0 ? t.rem : goal, w = slots.reduce((a, x) => a + x.w, 0), sum = now0 ? t.eaten : 0;
+      const rows = slots.map(slot => { const m = s.menu[day][slot.id], target = Math.min(slot.max || 1300, Math.max(150, rem * slot.w / w)); w -= slot.w; if (!m) return { slot, target, empty: true }; const x = m.meal ? usable(s, s.meals[m.meal]) ? { ...score(s, m.meal, target, ctx), slot } : { slot, target, empty: true } : { slot, target, skip: true, kcal: Math.round(target) }; if (x.kcal) { rem -= x.kcal; sum += x.kcal; } return x; });
+      return { day, rows, sum, goal, heavy: s.settings.extra > 0 && heavyDay(s, day) };
+    });
+  }
+  function options(s, now, day, slotId, target) {
+    const ctx = context(s, now), slot = SLOTS.find(x => x.id === slotId); ctx.day = day;
+    for (const d in s.menu) for (const k in s.menu[d]) { const m = s.menu[d][k].meal; if (m && Math.abs(diffDays(d, day)) <= 2) ctx.last[m] = day; }
+    return rank(s, slot.typer, target, ctx);
+  }
+
+  function history(s, now, n = 14) {
+    const end = dayOf(now), out = [];
+    for (let i = n - 1; i >= 0; i--) { const day = addDays(end, -i), l = s.log.filter(x => x.day === day); out.push({ day, kcal: l.reduce((a, x) => a + x.kcal, 0), p: l.reduce((a, x) => a + x.p, 0), goal: s.goals[day] || goalFor(s, day), any: l.length > 0 }); }
+    return out;
+  }
+  /* Ungefär när målvikten nås: mätt takt om den finns, annars beräknat överskott */
+  function forecast(s, now) {
+    const target = s.settings.malvikt; if (!target) return null;
+    const w = s.weights.slice().sort((a, b) => a.day < b.day ? -1 : 1), cur = w.length ? w[w.length - 1].kg : s.settings.vikt, a = weightAdvice(s);
+    const avg = s.settings.goal + s.settings.extra * s.settings.tunga.length / 7, rate = a.state === 'klar' ? a.perWeek : (avg - maintenance(s.settings)) * 7 / 7700;
+    if (cur >= target) return { target, cur, done: true };
+    if (rate < 0.03) return { target, cur, stuck: true, measured: a.state === 'klar' };
+    const weeks = (target - cur) / rate;
+    return { target, cur, rate: Math.round(rate * 100) / 100, weeks: Math.round(weeks), day: weeks < 260 ? addDays(dayOf(now), Math.round(weeks * 7)) : null, measured: a.state === 'klar' };
+  }
+  /* Varor som alltid ska finnas: läggs på listan högst en gång per dag */
+  function staples(s, now) {
+    const day = dayOf(now);
+    for (const id in s.ing) {
+      const i = s.ing[id]; if (!(i.min > 0) || s.nag[id] === day) continue;
+      const have = stock(s.pantry, id, day) + s.list.filter(l => l.ing === id && !l.done).reduce((a, l) => a + l.q, 0);
+      if (have < i.min - 0.01) { addToList(s, id, i.min - have, have <= 0 ? 1 : 2); s.nag[id] = day; }
+    }
   }
   const PRIO = { 1: 'Behövs nu', 2: 'Snart', 3: 'Kan vänta' };
 
@@ -330,6 +413,28 @@
     const forms = [n, n.replace(/(er|ar|or|n)$/, '')];
     const hit = names.find(([, x]) => x === n) || names.find(([, x]) => forms.some(f => f.length > 1 && x.split(' ')[0] === f));
     return hit ? hit[0] : null;
+  }
+
+  /* Hittar varan i en receptrad eller kvittorad */
+  const ascii = x => String(x).toLowerCase().replace(/[åä]/g, 'a').replace(/ö/g, 'o').replace(/é/g, 'e');
+  const LOOSE = [[/jordnotssmor/, 'jordnot'], [/kokosmjolk/, 'kokos'], [/\b(standard|mellan|latt)?mjolk\b/, 'mjolk'], [/mat(lagnings)?gradde/, 'gradde'], [/graddfil/, 'graddfil'], [/kottbull/, 'kottbullar'], [/(not|bland|kott)fars/, 'fars'], [/kyckling(?!buljong|fond|krydd)/, 'kyckling'], [/\b(gul |rod |gula |roda )?lok(ar)?\b/, 'lok'], [/\b(smor|margarin|bregott|smor-? & rapsolja)\b/, 'smor'], [/\b(oliv|raps|solros|mat)?olja\b/, 'olja'], [/\bagg\b/, 'agg'], [/\b(pasta|spag+h?etti|makaroner|penne|fusilli|tagliatelle)\b/, 'pasta'], [/\b(jasmin|basmati)?ris\b/, 'ris'], [/krossade? tomat/, 'tomat'], [/\bpotatis(ar)?\b/, 'potatis'], [/\b(riven |prast|hushalls|herrgards|gouda|cheddar)?ost(en)?\b/, 'ost'], [/\blax(file|filer|filéer)?/, 'lax'], [/havregryn/, 'havre'], [/\bbanan(er)?\b/, 'banan'], [/\bpaprik(a|or)\b/, 'paprika'], [/\bhonung\b/, 'honung'], [/\bkakao\b/, 'kakao'], [/(turkisk|grekisk).*yoghurt|\byoghurt\b/, 'yoghurt'], [/\bkeso\b|cottage cheese/, 'keso'], [/tortilla/, 'tortilla'], [/falukorv/, 'falukorv'], [/blabar/, 'blabar'], [/\bmango\b/, 'mango'], [/\bavokado(r|s)?\b/, 'avokado'], [/\bgurka\b/, 'gurka'], [/apelsinjuice/, 'juice'], [/\bketchup\b/, 'ketchup'], [/\bpesto\b/, 'pesto'], [/rod curry/, 'curry'], [/\bskinka\b/, 'skinka'], [/proteinpulver|\bwhey\b/, 'protein'], [/cashew/, 'notter'], [/lingonsylt/, 'lingon'], [/tacokrydda/, 'tacokrydda'], [/\b(rost|lant|form|surdegs)?brod\b/, 'brod'], [/gronsaksmix|wokgronsaker/, 'gronsaker'], [/granola|\bmusli\b/, 'granola'], [/vaniljglass/, 'glass']];
+  function findLoose(s, line) {
+    const t = ascii(line);
+    for (const id in s.ing) if (!KF[id]) { const n = ascii(s.ing[id].n).trim(); if (n.length > 2 && t.includes(n)) return id; }
+    for (const [re, id] of LOOSE) if (re.test(t) && s.ing[id]) return id;
+    return findIng(s, line);
+  }
+  /* Rätt utifrån tal eller fri text, till exempel "en halv chokladshake" */
+  function findMeal(s, said) {
+    const skip = new Set(['en', 'ett', 'med', 'och', 'lite', 'halv', 'halvt', 'dubbel', 'tva', 'portion', 'av', 'stor', 'liten', 'till', 'min', 'i', 'pa']);
+    const words = x => ascii(x).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w && !skip.has(w)), w = words(said); let best = null;
+    if (!w.length) return null;
+    for (const id in s.meals) {
+      const m = s.meals[id], names = words(m.n), hit = w.filter(a => names.some(b => a === b || a.length > 4 && b.length > 4 && (a.startsWith(b.slice(0, -1)) || b.startsWith(a.slice(0, -1))))).length;
+      const v = hit / w.length * 0.7 + hit / Math.max(names.length, 1) * 0.3; if (hit === w.length && v > 0.8 - (w.length > 1 ? 0.05 : 0) && (!best || v > best.v)) best = { id, v };
+    }
+    const a = ' ' + ascii(said) + ' ', portion = / halv/.test(a) ? 0.5 : / (dubbel|tva) /.test(a) ? 2 : 1;
+    return best && { id: best.id, portion };
   }
 
   function addToList(s, id, q, prio) {
@@ -369,7 +474,7 @@
       const portion = num(a.portion || 1, 0.25, 4, 'Portionen'), c = calc(s, m, portion), t = today(s, now), taken = [];
       for (const g in c.items) taken.push(...take(s.pantry, g, c.items[g], t.day).out);
       const slot = m.t === 'till' && t.log.length ? t.log[t.log.length - 1].slot : SLOTS.some(x => x.id === a.slot) ? a.slot : slotAt(t.h).id;
-      s.log.push({ id: uid(s), day: t.day, ts: +new Date(now), slot, meal: a.meal, n: m.n, t: m.t, portion, kcal: c.kcal, p: c.p, taken });
+      s.log.push({ id: uid(s), day: t.day, ts: +new Date(now), slot, meal: a.meal, n: m.n, t: m.t, portion, kcal: c.kcal, p: c.p, k: c.k, f: c.f, taken });
     },
     eatFree(s, a, now) {
       const at = new Date(now);
@@ -377,9 +482,31 @@
         if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(a.at)) throw new Error('Skriv tiden som 14:30.');
         const [h, m] = a.at.split(':').map(Number); at.setHours(h, m, 0, 0); if (at > new Date(now)) at.setDate(at.getDate() - 1);
       }
-      s.log.push({ id: uid(s), day: dayOf(at), ts: +at, slot: slotAt(hourOf(at)).id, meal: null, n: text(a.n || 'Annat', 'Namn'), t: 'annat', portion: 1, kcal: Math.round(num(a.kcal, 1, 5000, 'Kalorier')), p: Math.round(num(a.p || 0, 0, 400, 'Protein')), taken: [] });
+      s.log.push({ id: uid(s), day: dayOf(at), ts: +at, slot: slotAt(hourOf(at)).id, meal: null, n: text(a.n || 'Annat', 'Namn'), t: 'annat', portion: 1, kcal: Math.round(num(a.kcal, 1, 5000, 'Kalorier')), p: Math.round(num(a.p || 0, 0, 400, 'Protein')), k: Math.round(num(a.k || 0, 0, 900, 'Kolhydrater')), f: Math.round(num(a.f || 0, 0, 400, 'Fett')), taken: [] });
     },
-    uneat(s, a) { const l = byId(s.log, a.id); for (const b of l.taken || []) if (s.ing[b.ing]) put(s, b); s.log = s.log.filter(x => x !== l); },
+    boxCook(s, a, now) {
+      const m = s.meals[a.meal]; if (!m) throw new Error('Rätten finns inte.');
+      const n = Math.round(num(a.n, 1, 20, 'Antal lådor')), portion = num(a.portion || 1, 0.25, 4, 'Portionen'), c = calc(s, m, portion), day = dayOf(now);
+      for (const g in c.items) take(s.pantry, g, c.items[g] * n, day);
+      s.boxes.push({ id: uid(s), meal: a.meal, n: m.n, left: n, kcal: c.kcal, p: c.p, k: c.k, f: c.f, cooked: day, bb: addDays(day, a.frys ? 90 : 3), frys: !!a.frys });
+    },
+    boxEat(s, a, now) {
+      const b = byId(s.boxes, a.id), t = today(s, now), { left, ...copy } = b;
+      s.log.push({ id: uid(s), day: t.day, ts: +new Date(now), slot: slotAt(t.h).id, meal: b.meal, n: b.n, t: 'mat', portion: 1, kcal: b.kcal, p: b.p, k: b.k, f: b.f, taken: [], box: copy });
+      if (--b.left < 1) s.boxes = s.boxes.filter(x => x !== b);
+    },
+    boxFreeze(s, a, now) { const b = byId(s.boxes, a.id); b.frys = !b.frys; b.bb = addDays(dayOf(now), b.frys ? 90 : 1); },
+    boxRemove(s, a) { s.boxes = s.boxes.filter(x => x.id !== a.id); },
+    menuMake(s, a, now) { s.menu = makeMenu(s, now); },
+    menuSet(s, a) { if (!isDate(a.day) || !SLOTS.some(x => x.id === a.slot) || (a.meal && !Object.hasOwn(s.meals, a.meal))) throw new Error('Rätten finns inte.'); (s.menu[a.day] = s.menu[a.day] || {})[a.slot] = { meal: a.meal || null, fix: true }; },
+    menuClear(s) { s.menu = {}; },
+    heavy(s, a, now) { s.heavy[dayOf(now)] = !!a.val; },
+    pantryAddMany(s, a, now) {
+      const day = dayOf(now);
+      for (const x of a.items || []) { const i = s.ing[x.ing]; if (!i) continue; put(s, { ing: x.ing, q: num(x.q, 0.1, 1e5, 'Mängden för ' + i.n), bought: day, bb: addDays(day, i.shelf) }); for (const l of s.list) if (l.ing === x.ing && !l.done) { l.done = true; l.doneDay = day; } }
+    },
+    tick() {},
+    uneat(s, a) { const l = byId(s.log, a.id); if (l.box) { const b = s.boxes.find(x => x.id === l.box.id); if (b) b.left++; else s.boxes.push({ ...l.box, left: 1 }); } for (const b of l.taken || []) if (s.ing[b.ing]) put(s, b); s.log = s.log.filter(x => x !== l); },
     listAdd(s, a) {
       if (a.ing) { addToList(s, a.ing, num(a.q, 0.1, 1e5, 'Mängden'), a.prio || 1); return; }
       const n = text(a.n, 'Vara'), id = findIng(s, n);
@@ -410,14 +537,15 @@
     mealSave(s, a) {
       if (!TYPES[a.t]) throw new Error('Välj typ.');
       const items = {}; for (const [g, q] of Object.entries(a.items || {})) if (Object.hasOwn(s.ing, g)) items[g] = num(q, 0.1, 5000, 'Mängden');
-      if (!Object.keys(items).length) throw new Error('Lägg till minst en ingrediens.');
+      const z = a.x || {}, x = Number(z.kcal) > 0 ? { kcal: Math.round(num(z.kcal, 0, 5000, 'Kalorier')), p: Math.round(num(z.p || 0, 0, 400, 'Protein')), k: Math.round(num(z.k || 0, 0, 900, 'Kolhydrater')), f: Math.round(num(z.f || 0, 0, 400, 'Fett')) } : null;
+      if (!Object.keys(items).length && !x) throw new Error('Lägg till minst en ingrediens.');
       const id = a.id && Object.hasOwn(s.meals, a.id) ? a.id : uid(s), old = s.meals[id] || { on: true, fav: true, g: [] };
-      s.meals[id] = { ...old, n: text(a.n, 'Namn'), t: a.t, items, how: String(a.how || '').slice(0, 1000), g: (a.g || old.g).filter(x => Object.hasOwn(s.meals, x) && s.meals[x].t === 'till') };
+      s.meals[id] = { ...old, n: text(a.n, 'Namn'), t: a.t, items, x, how: String(a.how || '').slice(0, 3000), g: (a.g || old.g).filter(x => Object.hasOwn(s.meals, x) && s.meals[x].t === 'till') };
     },
     mealRemove(s, a) { delete s.meals[a.id]; for (const k in s.meals) s.meals[k].g = s.meals[k].g.filter(x => x !== a.id); },
     ingSave(s, a) {
       if (!['g', 'ml', 'st'].includes(a.u)) throw new Error('Välj enhet.');
-      const v = { n: text(a.n, 'Namn'), u: a.u, kcal: num(a.kcal, 0, 1500, 'Kalorier'), p: num(a.p || 0, 0, 150, 'Protein'), sec: SECTIONS.includes(a.sec) ? a.sec : 'Övrigt', shelf: Math.round(num(a.shelf, 1, 2000, 'Hållbarheten')), pack: num(a.pack, 0.5, 20000, 'Förpackningen') };
+      const v = { n: text(a.n, 'Namn'), u: a.u, kcal: num(a.kcal, 0, 1500, 'Kalorier'), p: num(a.p || 0, 0, 150, 'Protein'), k: num(a.k || 0, 0, 150, 'Kolhydrater'), f: num(a.f || 0, 0, 100, 'Fett'), min: num(a.min || 0, 0, 1e5, 'Minsta mängden'), sec: SECTIONS.includes(a.sec) ? a.sec : 'Övrigt', shelf: Math.round(num(a.shelf, 1, 2000, 'Hållbarheten')), pack: num(a.pack, 0.5, 20000, 'Förpackningen') };
       const id = a.id && Object.hasOwn(s.ing, a.id) ? a.id : uid(s);
       if (s.ing[id] && s.ing[id].u !== v.u && (s.pantry.some(b => b.ing === id) || Object.values(s.meals).some(m => id in m.items))) throw new Error('Enheten går inte att ändra när varan används.');
       s.ing[id] = { on: true, ...s.ing[id], ...v };
@@ -435,6 +563,12 @@
       if ('todo' in a) { n.todo = /^todo\.[a-z0-9_]+$/.test(a.todo) ? a.todo : ''; if (n.todo !== o.todo) { s.haRemove = []; for (const l of s.list) delete l.uid; } }
       if ('notify' in a) n.notify = /^notify\.[a-z0-9_]+$/.test(a.notify) ? a.notify : '';
       if ('ai' in a) n.ai = /^ai_task\.[a-z0-9_]+$/.test(a.ai) ? a.ai : '';
+      if ('extra' in a) n.extra = Math.round(num(a.extra || 0, 0, 1500, 'Tillägget'));
+      if ('tunga' in a) n.tunga = [...new Set([].concat(a.tunga).map(Number).filter(x => x >= 0 && x <= 6))];
+      if ('malvikt' in a) n.malvikt = a.malvikt === '' || Number(a.malvikt) === 0 ? 0 : num(a.malvikt, 35, 250, 'Målvikten');
+      if ('rost' in a) n.rost = !!a.rost;
+      if ('person' in a) n.person = /^person\.[a-z0-9_]+$/.test(a.person) ? a.person : '';
+      if ('affar' in a) n.affar = [].concat(a.affar).filter(x => /^zone\.[a-z0-9_]+$/.test(x)).slice(0, 10);
       if ('tider' in a) n.tider = [].concat(a.tider).filter(x => /^([01]\d|2[0-3]):[0-5]\d$/.test(x)).slice(0, 6);
       if ('autolista' in a) n.autolista = !!a.autolista;
       if (a.recalc) n.goal = calcGoal(n);
@@ -446,7 +580,7 @@
     reset(s) { const keep = s.settings, n = initial(); n.settings = keep; Object.assign(s, n); },
     import(s, a) {
       const d = a.data; if (!d || d.v !== 1 || !d.settings || !d.ing || !d.meals || !Array.isArray(d.pantry) || !Array.isArray(d.log) || !Array.isArray(d.list) || !Array.isArray(d.weights)) throw new Error('Det där är inte data från Kaloriappen.');
-      const n = { ...initial(), ...clone(d) }; n.settings = { ...initial().settings, ...n.settings, todo: s.settings.todo, notify: s.settings.notify, ai: s.settings.ai };
+      const n = upgrade(clone(d)), o = s.settings; n.settings = { ...n.settings, todo: o.todo, notify: o.notify, ai: o.ai, person: o.person, affar: o.affar, rost: o.rost };
       n.haRemove = []; for (const l of n.list) delete l.uid; Object.assign(s, n);
     }
   };
@@ -454,6 +588,12 @@
   function act(s, type, a, now) {
     if (!Object.hasOwn(ACT, type)) throw new Error('Okänd åtgärd.');
     const c = clone(s); ACT[type](c, a || {}, now);
+    staples(c, now);
+    const day = dayOf(now), old = addDays(day, -400);
+    if (c.log.some(l => l.day === day)) c.goals[day] = goalFor(c, day);
+    for (const k in c.menu) if (k < day) delete c.menu[k];
+    for (const k in c.heavy) if (k < addDays(day, -30)) delete c.heavy[k];
+    for (const k in c.goals) if (k < old) delete c.goals[k];
     if (c.log.length > 3000) c.log = c.log.slice(-3000);
     return c;
   }
@@ -461,7 +601,7 @@
   /* Eget loggat, senaste först, för att kunna logga samma sak igen */
   function recent(s, n = 6) {
     const seen = new Set(), out = [];
-    for (let i = s.log.length - 1; i >= 0 && out.length < n; i--) { const l = s.log[i]; if (!l.meal && !seen.has(l.n)) { seen.add(l.n); out.push({ n: l.n, kcal: l.kcal, p: l.p }); } }
+    for (let i = s.log.length - 1; i >= 0 && out.length < n; i--) { const l = s.log[i]; if (!l.meal && !seen.has(l.n)) { seen.add(l.n); out.push({ n: l.n, kcal: l.kcal, p: l.p, k: l.k || 0, f: l.f || 0 }); } }
     return out;
   }
   /* Produkt från Open Food Facts till appens format */
@@ -473,15 +613,15 @@
     const q = String(h.quantity || ''), m = q.match(/^\s*(\d+(?:[.,]\d+)?)\s*(kg|g|cl|dl|ml|l)\b/i);
     const pack = m ? parseFloat(m[1].replace(',', '.')) * { kg: 1000, g: 1, cl: 10, dl: 100, ml: 1, l: 1000 }[m[2].toLowerCase()] : 0, serv = Number(h.serving_quantity) || 0;
     const amount = serv > 0 && serv <= 1500 ? serv : pack > 0 && pack <= 500 ? pack : 100;
-    return { n: (brand && !name.toLowerCase().includes(brand.toLowerCase()) ? brand[0].toUpperCase() + brand.slice(1) + ' ' : '') + name, kcal: Math.round(kcal), p: r1(isFinite(p) ? p : 0), amount: Math.round(amount), guess: amount === 100 && !serv, u: /l$/i.test(m ? m[2] : '') ? 'ml' : 'g' };
+    return { n: (brand && !name.toLowerCase().includes(brand.toLowerCase()) ? brand[0].toUpperCase() + brand.slice(1) + ' ' : '') + name, kcal: Math.round(kcal), p: r1(isFinite(p) ? p : 0), k: r1(Number(x.carbohydrates_100g) || 0), f: r1(Number(x.fat_100g) || 0), amount: Math.round(amount), guess: amount === 100 && !serv, u: /l$/i.test(m ? m[2] : '') ? 'ml' : 'g' };
   }
 
   /* Ligger man efter? Används för påminnelser */
   function behind(s, now) {
     const t = today(s, now), h = t.h;
-    const should = s.settings.goal * SLOTS.filter(x => x.slut <= h).reduce((a, x) => a + x.w, 0);
+    const should = t.goal * SLOTS.filter(x => x.slut <= h).reduce((a, x) => a + x.w, 0);
     return Math.round(should - t.eaten);
   }
 
-  return { SECTIONS, TYPES, SLOTS, PRIO, initial, act, buy, today, suggest, plan, needs, expiring, stock, calc, usable, score, context, maintenance, calcGoal, proteinGoal, weightAdvice, fmtQty, packText, listText, findIng, behind, dayOf, hourOf, addDays, diffDays, iso, parse, slotAt, addToList, uid, recent, product };
+  return { SECTIONS, TYPES, SLOTS, PRIO, initial, act, buy, today, suggest, plan, needs, expiring, stock, calc, usable, score, context, maintenance, calcGoal, proteinGoal, weightAdvice, fmtQty, packText, listText, findIng, behind, dayOf, hourOf, addDays, diffDays, iso, parse, slotAt, addToList, uid, recent, product, upgrade, goalFor, heavyDay, fatGoal, carbGoal, makeMenu, menuDays, options, history, forecast, findLoose, findMeal, ascii };
 });
