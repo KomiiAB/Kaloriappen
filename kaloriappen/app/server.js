@@ -399,6 +399,7 @@ http.createServer((req, res) => {
   if (TOKEN && !process.env.HA_URL && ip !== INGRESS) return send(res, 403, 'text/plain', 'Öppna appen via Home Assistant.');
   const url = req.url.split('?')[0].replace(/^\/+/, '/');
   if (req.method === 'GET' && (url === '/' || url === '/index.html')) return send(res, 200, 'text/html', page());
+  if (req.method === 'GET' && url === '/teman.css') return send(res, 200, 'text/css', fs.readFileSync(path.join(__dirname, 'teman.css')));
   if (req.method === 'GET' && url === '/barcode.js') return send(res, 200, 'text/javascript', fs.readFileSync(path.join(__dirname, 'barcode.js')));
   if (req.method === 'GET' && url === '/core.js') return send(res, 200, 'text/javascript', fs.readFileSync(path.join(__dirname, 'core.js')));
   if (req.method === 'GET' && url === '/api/state') return json(res, 200, { state, ha });

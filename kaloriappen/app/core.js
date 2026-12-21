@@ -139,7 +139,7 @@
         vatten: true, vattenmal: 2000, vattentider: ['14:00', '18:00'], kreatin: true, kreatintid: '09:30',
         kort: false, lampa: '', lampapa: false, lamptand: false, lampgrans: 300,
         passtid: '', passlangd: 75, passnotis: true, matsack: true, jobb: [1, 2, 3, 4, 5], jobbfran: '07:00', jobbtill: '16:00', packtid: '20:00',
-        paus: '', hogtalare: false, hogtal: '', tts: ''
+        paus: '', hogtalare: false, hogtal: '', tts: '', tema: 'skiv', lage: 'auto', enkel: false
       },
       ing: {}, meals: {}, pantry: [], log: [], list: [], weights: [], haRemove: [], valt: false,
       menu: {}, boxes: [], heavy: {}, goals: {}, nag: {},
@@ -721,6 +721,9 @@
       for (const k of ['passtid', 'jobbfran', 'jobbtill', 'packtid']) if (k in a) { if (/^([01]\d|2[0-3]):[0-5]\d$/.test(a[k])) n[k] = a[k]; else if (k === 'passtid' || k === 'packtid') n[k] = ''; else throw new Error('Fyll i jobbtiderna.'); }
       if ('passlangd' in a) n.passlangd = Math.round(num(a.passlangd, 10, 300, 'Passets längd'));
       if ('jobb' in a) n.jobb = [...new Set([].concat(a.jobb).map(Number).filter(x => x >= 0 && x <= 6))];
+      if (['skiv', 'kvitto', 'ren', 'glas'].includes(a.tema)) n.tema = a.tema;
+      if (['auto', 'ljust', 'morkt'].includes(a.lage)) n.lage = a.lage;
+      if ('enkel' in a) n.enkel = !!a.enkel;
       if ('hogtal' in a) n.hogtal = /^(assist_satellite|media_player)\.[a-z0-9_]+$/.test(a.hogtal) ? a.hogtal : '';
       if ('tts' in a) n.tts = /^tts\.[a-z0-9_]+$/.test(a.tts) ? a.tts : '';
       if ('passmin' in a) n.passmin = Math.round(num(a.passmin, 5, 600, 'Minuterna'));

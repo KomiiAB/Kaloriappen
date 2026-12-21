@@ -1,0 +1,58 @@
+/* Utseenden. Färgerna har ett ljust och ett mörkt värde, och color-scheme avgör vilket som gäller. */
+:root{--tr:light-dark(#e9ddd3,#432b21);--gh:light-dark(#8d8b84,#66696f)}
+:root[data-tema=skiv]{--sun:light-dark(#eceae4,#000);--sunink:light-dark(#17181a,#f6f3ec);--bg:light-dark(#fff,#000);--ink:light-dark(#17181a,#f3f0e9);--soft:light-dark(#5f5e5a,#a3a29d);--line:light-dark(#dcdad3,#2a2b2e);--card:light-dark(#f1efe9,#1a1b1d);--red:light-dark(#c9281c,#ff5a4d);--btn:light-dark(#17181a,#ffc917);--btnink:light-dark(#fff,#17181a);--tr:light-dark(#dcdad3,#2a2b2e)}
+:root[data-tema=kvitto]{--sun:light-dark(#d63a24,#4a150c);--sunink:light-dark(#fff,#f6efe2);--bg:light-dark(#fbfaf5,#0f0e0c);--ink:light-dark(#1b1a18,#f1ece0);--soft:light-dark(#66625b,#aaa396);--line:light-dark(#c9c5ba,#3b3730);--card:light-dark(#f0ede2,#1d1b17);--red:light-dark(#c22d18,#ff7a61);--btn:light-dark(#1b1a18,#f1ece0);--btnink:light-dark(#fbfaf5,#151310);--pap:light-dark(#fbfaf5,#211e19);--dash:light-dark(#a9a49a,#6b6457);--tr:light-dark(#c9c5ba,#3b3730)}
+:root[data-tema=ren]{--sun:light-dark(#f2f2f7,#000);--sunink:light-dark(#1c1c1e,#f5f5f7);--bg:light-dark(#f2f2f7,#000);--ink:light-dark(#1c1c1e,#f5f5f7);--soft:light-dark(#68686e,#a1a1a8);--line:light-dark(#e3e3e8,#38383b);--card:light-dark(#f2f2f7,#2c2c2e);--red:light-dark(#c93a0c,#ff8a63);--btn:light-dark(#1c1c1e,#f5f5f7);--btnink:light-dark(#fff,#111);--sec:light-dark(#fff,#1c1c1e);--tr:light-dark(#e2e2e8,#38383b)}
+
+/* Knapparna överst i I dag */
+.tg{display:flex;justify-content:flex-end;gap:8px;padding-top:10px}
+.tg button{background:color-mix(in srgb,var(--sunink) 12%,transparent);color:var(--sunink);box-shadow:none;border-radius:99px;font-size:15px;padding:6px 14px}
+.tg .ic{padding:0;width:44px;display:grid;place-items:center}.tg svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#hero .tg+.in{padding-top:26px}
+
+/* Skivstången */
+[data-tema=skiv] body{font-family:"DM Sans","Segoe UI",system-ui,sans-serif}
+[data-tema=skiv] :is(h1,h2,.big){font-family:Anton,Impact,"Arial Narrow",sans-serif;font-weight:400;letter-spacing:.01em}
+[data-tema=skiv] h2{font-size:25px}[data-tema=skiv] .top h2{font-size:30px;line-height:1.15}
+[data-tema=skiv] :is(button,.top,.qk button,.seg,.file,input,select,textarea){border-radius:6px}[data-tema=skiv] .seg button{border-radius:4px}[data-tema=skiv] .tg button{border-radius:6px}[data-tema=skiv] nav button{border-radius:0}
+[data-tema=skiv] .qk button{position:relative;padding-left:20px}[data-tema=skiv] .qk button::before{content:"";position:absolute;left:6px;top:10px;bottom:10px;width:6px;border-radius:2px;background:#e5383b}
+[data-tema=skiv] .qk button:nth-child(2)::before{background:#2f6fed}[data-tema=skiv] .qk button:nth-child(3)::before{background:#ffc917}[data-tema=skiv] .qk button:nth-child(4)::before{background:#27a35a}
+#hero .hs .bar{max-width:none;width:calc(100% + 36px)}
+.hs{padding:6px 18px 20px}.hs h1{font-size:clamp(72px,26vw,104px);line-height:1}.hs .bar{width:calc(100% + 36px);max-width:none;margin:10px -18px 14px;display:block}.hs p{margin:0}
+
+/* Kvittot */
+[data-tema=kvitto] body{font-family:"Anonymous Pro",ui-monospace,Menlo,monospace;font-size:17px}
+[data-tema=kvitto] :is(input,select,textarea,button){font-family:inherit}[data-tema=kvitto] :is(h1,h2,h3,b,button){font-weight:700}[data-tema=kvitto] h2{font-size:21px}[data-tema=kvitto] h3{font-size:17px}
+[data-tema=kvitto] :is(button,.top,.seg,.qk button,.seg button,.file,input,select,textarea,.chips label,#toast){border-radius:0}[data-tema=kvitto] dialog{border-radius:0}
+[data-tema=kvitto] :is(button.q,.file){box-shadow:inset 0 0 0 2px var(--ink)}[data-tema=kvitto] .li{border-bottom:2px dashed var(--line)}
+[data-tema=kvitto] .qk button{background:none;box-shadow:inset 0 0 0 2px var(--line)}[data-tema=kvitto] :is(.top,.seg){background:none;box-shadow:inset 0 0 0 2px var(--ink)}[data-tema=kvitto] nav{border-top:2px dashed var(--line)}
+[data-tema=kvitto] nav button{font-size:13px}
+.kv{background:var(--pap);color:var(--ink);margin:16px 22px 0;padding:18px 16px 16px;position:relative}
+.kv::before{content:"";position:absolute;left:0;right:0;top:-9px;height:10px;background:conic-gradient(from 135deg at 50% 0,var(--pap) 90deg,#0000 0) 0 0/16px 10px}
+.kv .l{display:flex;gap:6px;margin:3px 0}.kv .l span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}.kv .l :last-child{flex:none}.kv .l u{flex:1 0 16px;border-bottom:2px dotted var(--dash);text-decoration:none;margin-bottom:6px}
+.kv hr,.pp hr{border:0;border-top:2px dashed var(--dash);margin:10px 0}.kv h1{font-size:clamp(38px,12vw,46px)}#hero .kv p{font-size:15px;margin:2px 0}
+
+/* Ren och lugn */
+[data-tema=ren] body{font-family:Inter,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.01em}
+[data-tema=ren] h2{font-size:20px;font-weight:650}[data-tema=ren] h3{font-size:16.5px;font-weight:550}[data-tema=ren] button{font-weight:550}
+[data-tema=ren] .wrap{padding-left:16px;padding-right:16px}[data-tema=ren] main section{background:var(--sec);border-radius:18px;padding:16px;margin-top:12px}[data-tema=ren] .top{padding:14px}
+[data-tema=ren] .li:last-child{border:0;padding-bottom:0}[data-tema=ren] :is(button.q,.file){background:var(--card);box-shadow:none}[data-tema=ren] .top button.q{background:light-dark(#fff,#3a3a3d)}
+[data-tema=ren] nav{background:light-dark(#fff,#111113)}[data-tema=ren] nav button,[data-tema=ren] button.t{background:none}[data-tema=ren] dialog{background:var(--sec)}
+.rn{margin:10px 16px 0;background:var(--sec);border-radius:22px;padding:20px 18px}.rn .rg{position:relative;width:216px;margin:0 auto 14px}.rn .rg div{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.rn h1{font-size:46px;font-weight:700;letter-spacing:-.04em}#hero .rn svg{display:block;width:216px;max-width:none}.rn .mac i{background:var(--tr)}.rn .mac div:nth-child(1) i::after{background:#ff6a3d}.rn .mac div:nth-child(2) i::after{background:#f5b301}.rn .mac div:nth-child(3) i::after{background:#2a9d8f}
+
+/* Enkel: matpasset */
+.mp{padding:4px 18px 18px}.mp h1{font-size:30px;line-height:1.2}.mp .x{flex:none;font-family:Anton,Impact,sans-serif;font-weight:400;font-size:clamp(104px,36vw,150px);line-height:1;letter-spacing:-.01em}.mp .row{align-items:flex-end;gap:16px}#hero .mp p{font-size:19px;line-height:1.3;padding-bottom:12px;margin:0}
+.set{padding:16px 0;border-width:2px}.set h3{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:26px;line-height:1.2}.set.dn h3{text-decoration:line-through;text-decoration-thickness:2px;text-decoration-color:var(--red);color:var(--soft)}.set>i{width:30px;height:30px;border:3px solid var(--line);border-radius:6px;flex:none}
+/* Enkel: köksbongen */
+[data-enkel=kvitto],[data-enkel=kvitto] body{--bong:light-dark(#d63a24,#0f0e0c)}[data-enkel=kvitto] #sc{background:var(--bong)}[data-enkel=kvitto] #hero{background:none}[data-enkel=kvitto] .tg button{color:light-dark(#fff,#f1ece0)}
+.rl{height:22px;background:light-dark(#8f2415,#3a3a3d);margin:12px -18px 0;box-shadow:inset 0 -6px 0 #0004}
+.pp{background:var(--pap);color:var(--ink);margin:0 4px 16px;padding:22px 18px 24px;position:relative;font-size:18px}.pp::after{content:"";position:absolute;left:0;right:0;bottom:-11px;height:12px;background:conic-gradient(from -45deg at 50% 100%,var(--pap) 90deg,#0000 0) 0 0/20px 12px}
+.pp h1{font-size:clamp(34px,11vw,44px);line-height:1.05;letter-spacing:-.03em}.pp h3{font-size:22px!important;line-height:1.2}.pp hr{border-top-width:3px;margin:16px 0}.pp .it{display:flex;padding:9px 0;align-items:flex-start}.pp .it>h3:first-child{width:32px;flex:none}
+/* Enkel: en mening */
+.me{padding:18px 22px 6px}.me h1{font-size:clamp(34px,11vw,43px);line-height:1.1;letter-spacing:-.03em}.sg{display:flex;gap:6px;margin-top:24px}.sg i{flex:1;height:16px;border-radius:8px;background:var(--tr)}.sg .o{background:#ff6a3d}#hero .me p{color:color-mix(in srgb,var(--sunink) 72%,transparent);margin-top:10px}
+.nx h2{font-size:26px!important;margin:2px 0 14px}.nx button{min-height:52px}
+.enk{text-align:center;padding-top:14px}
+/* Väljaren under Mål */
+.th{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}.th button{background:var(--a);color:var(--b);text-align:left;min-height:84px;padding:12px;display:grid;align-content:space-between;border:3px solid transparent;border-radius:12px!important;box-shadow:0 0 0 1px var(--line)}.th button[aria-pressed=true]{border-color:var(--red)}.th i{display:block;height:10px;width:60%;border-radius:5px;background:var(--c)}
+#hero[data-klar='1']~main .nh{display:none}

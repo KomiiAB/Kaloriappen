@@ -1,5 +1,11 @@
 # Ändringar
 
+## 2.3.0
+
+- Nya utseenden: Skivstången, Kvittot och Ren och lugn. Milkshake finns kvar
+- Enkel vy som bara säger vad du ska äta mer i dag
+- Knapp för ljust eller mörkt läge, eller följ telefonen
+
 ## 2.2.0
 
 - Välj när du tänker träna i dag, och få förslag på mat före och efter passet
