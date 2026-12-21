@@ -1,5 +1,15 @@
 # Ändringar
 
+## 2.1.0
+
+- Apple Watch: förbränt mot ätet i dag, och överskott per dag i en graf
+- Målet höjs försiktigt när du rör dig mer än vanligt, och hårda pass känns av
+- Missade kalorier fördelas över de kommande tre dagarna
+- Logga om något från i går, eller hela dagen
+- Vatten och kreatin med påminnelser
+- Styrkelogg
+- Avstängt från början: panelkort, och en lampa som lyser orange när du ligger efter
+
 ## 2.0.0
 
 - Fota maten eller ett kvitto och låt AI-tjänsten läsa av bilden

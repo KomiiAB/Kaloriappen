@@ -5,7 +5,8 @@ const DATA = process.env.DATA_DIR || '/data', FILE = path.join(DATA, 'state.json
 const TOKEN = process.env.SUPERVISOR_TOKEN || '', HA = process.env.HA_URL || 'http://supervisor/core/api';
 const PORT = +(process.env.PORT || 8099), INGRESS = '172.30.32.2';
 
-let state = load(), ha = { ok: false, msg: 'Har inte kontaktat Home Assistant än.', todos: [], notifies: [], ais: [], zones: [], persons: [], rost: null };
+let state = load(), ha = { ok: false, msg: 'Har inte kontaktat Home Assistant än.', todos: [], notifies: [], ais: [], zones: [], persons: [], rost: null, sens: [], valda: {}, lampor: [], kort: null };
+let slug = '';
 function load() {
   for (const f of [FILE, FILE + '.bak']) {
     try { const s = JSON.parse(fs.readFileSync(f, 'utf8')); if (s.v === 1) return Core.upgrade(s); }
@@ -33,6 +34,10 @@ async function discover() {
   ha.ais = st.filter(e => e.entity_id.startsWith('ai_task.')).map(e => ({ id: e.entity_id, n: e.attributes.friendly_name || e.entity_id, foto: !!((e.attributes.supported_features || 0) & 2) }));
   ha.zones = st.filter(e => e.entity_id.startsWith('zone.') && e.entity_id !== 'zone.home').map(e => ({ id: e.entity_id, n: e.attributes.friendly_name || e.entity_id }));
   ha.persons = st.filter(e => e.entity_id.startsWith('person.')).map(e => ({ id: e.entity_id, n: e.attributes.friendly_name || e.entity_id }));
+  const unit = e => String(e.attributes.unit_of_measurement || '').toLowerCase();
+  ha.sens = st.filter(e => e.entity_id.startsWith('sensor.') && !e.entity_id.startsWith('sensor.kaloriappen_') && (/^(kcal|cal|kj|kilocalor|min|step|steg)/.test(unit(e)) || /energy|energi|steps|steg|exercise|traning/.test(e.entity_id)) && !/^(k|m|g)?wh?$/.test(unit(e))).map(e => ({ id: e.entity_id, n: e.attributes.friendly_name || e.entity_id, u: e.attributes.unit_of_measurement || '' }));
+  ha.lampor = st.filter(e => e.entity_id.startsWith('light.') && (e.attributes.supported_color_modes || []).some(m => /^(hs|rgb|rgbw|rgbww|xy)$/.test(m))).map(e => ({ id: e.entity_id, n: e.attributes.friendly_name || e.entity_id }));
+  watch(st); await lamp(st).catch(e => console.error('Lampan:', e.message));
   await shop(st).catch(e => console.error('Affärsnotis:', e.message));
   const n = sv.find(d => d.domain === 'notify');
   ha.notifies = Object.keys(n ? n.services : {}).filter(x => x !== 'send_message' && x !== 'persistent_notification').map(x => 'notify.' + x);
@@ -92,12 +97,43 @@ async function sync() {
   }
 }
 
+/* Apple Hälsa via Home Assistant-appen. Värdena är dagens summor sedan midnatt. */
+const GUESS = { a: /active_energy|aktiv_energi/, r: /resting_energy|basal_energy|viloenergi|vilande_energi/, m: /exercise_time|exercise_minutes|traningsminuter|traningstid/, s: /health_steps|(^|_)steps$|(^|_)steg$/ };
+function watch(st) {
+  const o = state.settings.sens, now = new Date(), out = {}; ha.valda = {};
+  for (const k in GUESS) {
+    const id = o[k] === 'av' ? '' : o[k] || (ha.sens.find(x => GUESS[k].test(x.id)) || {}).id; if (!id) continue; ha.valda[k] = id;
+    const e = st.find(x => x.entity_id === id), v = e && parseFloat(e.state); if (!e || !isFinite(v)) continue;
+    const when = [e.last_changed, e.last_updated, e.last_reported].filter(Boolean).sort().pop(); if (when && Core.iso(new Date(when)) !== Core.iso(now)) continue;
+    out[k] = /^kj/i.test(e.attributes.unit_of_measurement || '') ? v / 4.184 : v;
+  }
+  if (out.a == null) return; const x = state.act[Core.iso(now)] || {};
+  if (['a', 'r', 'm', 's'].some(k => out[k] != null && Math.round(out[k]) > (x[k] ?? -1))) { state = Core.act(state, 'activity', out, now); save(); }
+}
+
+/* Lampan får en varm färg när man ligger efter, och återställs när man kommit ikapp */
+const AMBER = [255, 140, 20];
+async function lamp(st) {
+  const o = state.settings, now = new Date(), h = now.getHours(), cur = state.lamp && st.find(e => e.entity_id === state.lamp.id), late = o.lampapa && o.lampa && h >= 8 && h < 22 && Core.behind(state, now) >= o.lampgrans;
+  const svc = (s, d) => api('POST', '/services/' + s, d);
+  if (state.lamp && (!late || state.lamp.id !== o.lampa)) {
+    const hs = cur && cur.attributes.hs_color, mine = cur && cur.state === 'on' && hs && Math.abs(hs[0] - 31) < 15 && hs[1] > 60, was = state.lamp; state.lamp = null; save();
+    if (mine) await (was.on ? svc('scene/turn_on', { entity_id: 'scene.kaloriappen_lampa', transition: 2 }).catch(() => {}) : svc('light/turn_off', { entity_id: was.id }));
+    return;
+  }
+  if (!late || state.lamp) return; const e = st.find(x => x.entity_id === o.lampa); if (!e || !['on', 'off'].includes(e.state) || (e.state === 'off' && !o.lamptand)) return;
+  if (e.state === 'on') await svc('scene/create', { scene_id: 'kaloriappen_lampa', snapshot_entities: [o.lampa] });
+  await svc('light/turn_on', { entity_id: o.lampa, rgb_color: AMBER, transition: 2 }); state.lamp = { id: o.lampa, on: e.state === 'on' }; save();
+}
+
 async function sensors() {
   const now = new Date(), t = Core.today(state, now), g = Core.suggest(state, now, 'hungrig'), sh = Core.suggest(state, now, 'inte'), ex = Core.expiring(state, now, 2);
-  const f = x => x ? { ratt: x.meal.n, kcal: x.kcal, protein: x.p, saknas: x.missing.map(m => state.ing[m.ing].n) } : {};
+  const f = x => x ? { ratt: x.meal.n, kcal: x.kcal, protein: x.p, id: x.id, portion: x.portion, saknas: x.missing.map(m => state.ing[m.ing].n) } : {};
   const set = (id, v, name, icon, unit, attr) => api('POST', '/states/sensor.kaloriappen_' + id, { state: String(v), attributes: { friendly_name: name, icon, ...(unit ? { unit_of_measurement: unit } : {}), ...attr } });
   await set('atit', t.eaten, 'Kalorier ätna i dag', 'mdi:silverware-fork-knife', 'kcal', { mal: t.goal });
   await set('kvar', Math.max(0, t.rem), 'Kalorier kvar i dag', 'mdi:cup-outline', 'kcal', { efter_schemat: Math.max(0, Core.behind(state, now)) });
+  if (state.settings.vatten) await set('vatten', state.water[t.day] || 0, 'Vatten i dag', 'mdi:cup-water', 'ml', { mal: state.settings.vattenmal });
+  if (t.burn) await set('balans', t.eaten - t.burn.total, 'Kaloribalans hittills i dag', 'mdi:scale-balance', 'kcal', { atit: t.eaten, forbrant: t.burn.total, aktivt: t.burn.active });
   await set('protein', t.p, 'Protein i dag', 'mdi:food-steak', 'g', { mal: Core.proteinGoal(state.settings) });
   await set('forslag', (g.list[0] ? g.list[0].meal.n : 'Inget förslag').slice(0, 250), 'Nästa måltid', 'mdi:chef-hat', '', f(g.list[0]));
   await set('shake', (sh.list[0] ? sh.list[0].meal.n : 'Inget förslag').slice(0, 250), 'Shake om du inte är hungrig', 'mdi:blender', '', f(sh.list[0]));
@@ -114,6 +150,9 @@ async function reminders() {
     state = Core.act(state, 'listAddMany', { items: Core.needs(state, now).filter(x => x.prio < 3 && !x.late) }, now); save(); kick();
   }
   if (hm === '09:00' && !sent.has('tick' + key)) { sent.add('tick' + key); act('tick'); }
+  const o = state.settings, once = k => !sent.has(k + key) && sent.add(k + key), day = Core.dayOf(now);
+  if (o.notify && o.kreatin && o.kreatintid === hm && !state.krea[day] && once('krea')) await notify('Kreatin', 'Du har inte bockat av dagens kreatin.', [{ action: 'KALORI_KREATIN', title: 'Jag har tagit det' }], 'kaloriappen-kreatin');
+  if (o.notify && o.vatten && o.vattentider.includes(hm) && once('vatten')) { const w = state.water[day] || 0, want = o.vattenmal * Math.min(1, Math.max(0, (now.getHours() - 7) / 14)); if (want - w >= 300) await notify('Dags att dricka', 'Du har druckit ' + Core.fmtQty(w, 'ml') + ' av ' + Core.fmtQty(o.vattenmal, 'ml') + '.', [{ action: 'KALORI_VATTEN|500', title: 'Jag drack 5 dl' }], 'kaloriappen-vatten'); }
   const late1 = snooze && Date.now() > snooze; if (late1) snooze = 0;
   if (!state.settings.notify || !(late1 || state.settings.tider.includes(hm)) || sent.has(key)) return;
   sent.add(key);
@@ -128,7 +167,7 @@ async function run() {
   if (!TOKEN) { ha.msg = 'Appen körs utan Home Assistant.'; return; }
   if (busy) { again = true; return; }
   busy = true;
-  try { await discover(); await sync(); await sensors(); ha.ok = true; ha.msg = 'Ansluten.'; }
+  try { if (!slug) await self(); await discover(); await sync(); await sensors(); await card(); ha.ok = true; ha.msg = 'Ansluten.'; }
   catch (e) { ha.ok = false; ha.msg = e.message; console.error(e.message); }
   busy = false;
   if (again) { again = false; kick(); }
@@ -217,7 +256,7 @@ async function shake(wish) {
 
 /* ---------- Notiser, notisknappar och röst ---------- */
 async function notify(title, message, actions = [], tag = 'kaloriappen') {
-  if (state.settings.notify) return api('POST', '/services/' + state.settings.notify.replace('.', '/'), { title, message, data: { tag, actions } });
+  if (state.settings.notify) return api('POST', '/services/' + state.settings.notify.replace('.', '/'), { title, message, data: { tag, actions, ...(slug ? { url: '/' + slug, clickAction: '/' + slug } : {}) } });
   return api('POST', '/services/persistent_notification/create', { title, message, notification_id: tag });
 }
 function act(type, a) { state = Core.act(state, type, a, new Date()); save(); kick(); }
@@ -226,6 +265,8 @@ async function onAction(id) {
   const [cmd, x, y] = String(id || '').split('|');
   if (cmd === 'KALORI_LOGGA' && state.meals[x]) { act('eat', { meal: x, portion: +y || 1 }); const l = state.log[state.log.length - 1]; await notify('Loggat', l.n + ', ' + l.kcal + ' kcal.', undo()); }
   if (cmd === 'KALORI_ANGRA' && state.log.some(l => l.id === x)) { act('uneat', { id: x }); await notify('Ångrat', 'Loggningen är borttagen.'); }
+  if (cmd === 'KALORI_KREATIN') act('krea', { val: true });
+  if (cmd === 'KALORI_VATTEN') act('water', { ml: Math.min(1500, Math.max(0, +x || 500)) });
   if (cmd === 'KALORI_SEN') { snooze = Date.now() + 36e5; }
 }
 async function said(text) {
@@ -239,6 +280,25 @@ async function said(text) {
     const l = state.log[state.log.length - 1]; await notify('Loggat', l.n + ', ' + l.kcal + ' kcal.' + how, undo());
   } catch (e) { console.error('Röstloggning:', e.message); await notify('Inte loggat', e instanceof Friendly ? e.message : 'Något gick fel. Logga det i appen.').catch(() => {}); }
 }
+const waiting = new Map(); let msgId = 100;
+const command = o => new Promise((ok, no) => {
+  if (!ws || ws.readyState !== 1) return no(new Error('ingen kontakt')); const id = ++msgId; waiting.set(id, [ok, no]); ws.send(JSON.stringify({ id, ...o }));
+  setTimeout(() => waiting.delete(id) && no(new Error('inget svar')), 10000);
+});
+/* Panelkortet laddas som en resurs i Home Assistant. Läggs bara till när användaren slår på det. */
+const CARD = '/gh/KomiiAB/Kaloriappen@v2.1.0/kaloriappen/kort.js', CARDURL = 'https://cdn.jsdelivr.net' + CARD;
+async function card() {
+  const want = state.settings.kort; if (!want && ha.kort !== 'på') { if (cardClean) return; }
+  try {
+    const have = (await command({ type: 'lovelace/resources' })).filter(r => /KomiiAB\/Kaloriappen@.*kort\.js/i.test(r.url)); cardClean = true;
+    for (const r of have) if (!want || r.url !== CARDURL) await command({ type: 'lovelace/resources/delete', resource_id: r.id });
+    if (want && !have.some(r => r.url === CARDURL)) await command({ type: 'lovelace/resources/create', res_type: 'module', url: CARDURL });
+    ha.kort = want ? 'på' : null;
+  } catch (e) { if (want) { ha.kort = 'fel'; console.error('Panelkortet:', e.message); } }
+}
+let cardClean = false;
+async function self() { try { const r = await fetch((process.env.SUP_URL || 'http://supervisor') + '/addons/self/info', { headers: { Authorization: 'Bearer ' + TOKEN }, signal: AbortSignal.timeout(8000) }); slug = (await r.json()).data.slug || ''; } catch (e) { /* länken i notisen utgår */ } }
+
 let ws = null, wsRost = null, wsWait = 5000;
 function listen() {
   if (!TOKEN) return;
@@ -251,11 +311,12 @@ function listen() {
       wsWait = 5000; tell({ id: 1, type: 'subscribe_events', event_type: 'mobile_app_notification_action' }); tell({ id: 2, type: 'subscribe_events', event_type: 'kaloriappen_logga' });
       if (wsRost) tell({ id: 3, type: 'subscribe_trigger', trigger: { platform: 'conversation', command: ['jag åt {mat}', 'jag har ätit {mat}', 'jag drack {mat}', 'jag har druckit {mat}', 'logga {mat}'] } });
     }
+    if (m.type === 'result' && waiting.has(m.id)) { const [ok, no] = waiting.get(m.id); waiting.delete(m.id); m.success ? ok(m.result) : no(new Error(m.error && m.error.message || 'nekades')); }
     if (m.type === 'result' && m.id === 3) { ha.rost = m.success; if (!m.success) console.error('Röst gick inte att slå på:', m.error && m.error.message); }
     if (m.type === 'event') {
       const e = m.event || {}, bad = x => console.error(x.message);
       if (m.id === 1) onAction(e.data && (e.data.action || e.data.actionName)).catch(bad);
-      if (m.id === 2) said(e.data && e.data.text).catch(bad);
+      if (m.id === 2) (e.data && e.data.meal ? onAction('KALORI_LOGGA|' + e.data.meal + '|' + (e.data.portion || 1)) : e.data && e.data.ml ? onAction('KALORI_VATTEN|' + e.data.ml) : said(e.data && e.data.text)).catch(bad);
       if (m.id === 3) { const t = e.variables && e.variables.trigger || {}, s = t.slots && t.slots.mat; said(s && typeof s === 'object' ? s.value || s.text : s || String(t.sentence || '').replace(/^(jag (har )?(åt|ätit|drack|druckit)|logga)\s+/i, '')).catch(bad); }
     }
   };

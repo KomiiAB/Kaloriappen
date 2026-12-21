@@ -134,10 +134,14 @@
       settings: {
         kon: 'man', alder: 30, langd: 175, vikt: 70, aktivitet: 1.55, overskott: 300, goal: 0, klar: false,
         dagar: 4, todo: '', notify: '', ai: '', tider: ['10:30', '15:00', '20:30'], autolista: false,
-        extra: 0, tunga: [], malvikt: 0, rost: false, person: '', affar: []
+        extra: 0, tunga: [], malvikt: 0, rost: false, person: '', affar: [],
+        sens: { a: '', r: '', m: '', s: '' }, klockmal: true, passauto: true, passmin: 60, jamna: true,
+        vatten: true, vattenmal: 2000, vattentider: ['14:00', '18:00'], kreatin: true, kreatintid: '09:30',
+        kort: false, lampa: '', lampapa: false, lamptand: false, lampgrans: 300
       },
       ing: {}, meals: {}, pantry: [], log: [], list: [], weights: [], haRemove: [], valt: false,
-      menu: {}, boxes: [], heavy: {}, goals: {}, nag: {}
+      menu: {}, boxes: [], heavy: {}, goals: {}, nag: {},
+      act: {}, bas: {}, water: {}, krea: {}, lifts: [], lamp: null
     };
     for (const [id, n, u, kcal, p, sec, shelf, pack] of ING) s.ing[id] = { n, u, kcal, p, k: KF[id][0], f: KF[id][1], sec, shelf, pack, on: true, min: 0 };
     for (const [id, n, t, items, how, g] of MEALS) s.meals[id] = { n, t, items, how, g, on: true, fav: false };
@@ -148,6 +152,7 @@
   /* Fyller på fält som saknas i data från äldre versioner */
   function upgrade(d) {
     const i = initial(), s = { ...i, ...d, settings: { ...i.settings, ...d.settings } };
+    s.settings.sens = { ...i.settings.sens, ...s.settings.sens };
     for (const id in s.ing) { const g = s.ing[id], kf = KF[id] || [0, 0]; if (g.k == null) g.k = kf[0]; if (g.f == null) g.f = kf[1]; if (g.min == null) g.min = 0; }
     for (const l of s.log) if (l.k == null) { const c = l.meal && s.meals[l.meal] ? calc(s, s.meals[l.meal], l.portion || 1) : { k: 0, f: 0 }; l.k = c.k; l.f = c.f; }
     return s;
@@ -156,8 +161,35 @@
   /* Mifflin-St Jeor gånger aktivitet, plus överskott, avrundat till 50 */
   const maintenance = p => Math.round((10 * p.vikt + 6.25 * p.langd - 5 * p.alder + (p.kon === 'man' ? 5 : -161)) * p.aktivitet);
   const calcGoal = p => Math.round((maintenance(p) + p.overskott) / 50) * 50;
-  const heavyDay = (s, day) => day in s.heavy ? s.heavy[day] : s.settings.tunga.includes(parse(day).getDay());
-  const goalFor = (s, day) => s.settings.goal + (s.settings.extra && heavyDay(s, day) ? s.settings.extra : 0);
+  /* ---------- Apple Watch ----------
+     s.act[datum] = { a: aktiv energi, r: viloenergi, m: träningsminuter, s: steg, h: klockslag för avläsningen } */
+  const bmr = p => Math.round(10 * p.vikt + 6.25 * p.langd - 5 * p.alder + (p.kon === 'man' ? 5 : -161));
+  function typical(s, day, key) {
+    const v = []; for (let i = 1; i <= 21 && v.length < 14; i++) { const x = s.act[addDays(day, -i)]; if (x && x.h >= 18 && x[key] != null) v.push(x[key]); }
+    if (v.length < 5) return null; v.sort((a, b) => a - b); return v[v.length >> 1];
+  }
+  /* Mer rörelse än vanligt höjer målet med halva skillnaden, högst 500 kcal */
+  function watchAdd(s, day) {
+    const x = s.act[day], t = s.settings.klockmal && x && x.a != null ? typical(s, day, 'a') : null;
+    return t == null || x.a - t < 100 ? 0 : Math.min(500, Math.max(0, Math.round((x.a - t) * 0.5 / 25) * 25));
+  }
+  const heavyDay = (s, day) => { if (day in s.heavy) return s.heavy[day]; const x = s.act[day]; return s.settings.passauto && x && x.m != null ? x.m >= s.settings.passmin : s.settings.tunga.includes(parse(day).getDay()); };
+  /* Klockan och passet mäter samma rörelse, så bara det största tillägget räknas */
+  const baseFor = (s, day) => s.settings.goal + Math.max(s.settings.extra && heavyDay(s, day) ? s.settings.extra : 0, watchAdd(s, day));
+  /* Det som saknats de senaste tre dagarna delas på tre. Dagar som knappt loggats räknas inte. ref = i dag */
+  function carry(s, day, ref) {
+    if (!s.settings.jamna) return 0; let sum = 0;
+    for (let i = 1; i <= 3; i++) { const d = addDays(day, -i); if (d >= ref) continue; const b = s.bas[d] || baseFor(s, d), k = s.log.reduce((a, l) => a + (l.day === d ? l.kcal : 0), 0); if (k >= b * 0.4) sum += b - k; }
+    return Math.min(300, Math.max(0, Math.round(sum / 3 / 25) * 25));
+  }
+  const goalFor = (s, day, ref = day) => baseFor(s, day) + carry(s, day, ref);
+  /* Förbränt en dag. Passerade dagar räknas upp till hela dygnet, halva mätningar hoppas över. */
+  function burned(s, day, now) {
+    const x = s.act[day]; if (!x || x.a == null) return null; const b = bmr(s.settings), cur = iso(new Date(now)) === day, h = new Date(now).getHours() + new Date(now).getMinutes() / 60;
+    if (!cur && x.h < 12) return null;
+    const rest = x.r == null ? b * (cur ? h : 24) / 24 : cur ? x.r + b * Math.max(0, h - x.h) / 24 : x.r * 24 / Math.max(x.h, 12);
+    return { active: Math.round(x.a), rest: Math.round(rest), total: Math.round(x.a + rest), min: x.m, steps: x.s, cur };
+  }
   const fatGoal = s => Math.round(s.settings.goal * 0.3 / 9 / 5) * 5;
   const carbGoal = s => Math.round((s.settings.goal - proteinGoal(s.settings) * 4 - fatGoal(s) * 9) / 4 / 5) * 5;
   const proteinGoal = p => Math.round(p.vikt * 1.8 / 5) * 5;
@@ -216,7 +248,7 @@
     const per = {}; for (const l of log) per[l.slot] = (per[l.slot] || 0) + l.kcal;
     const done = new Set(SLOTS.filter(x => (per[x.id] || 0) >= x.w * goal * 0.4).map(x => x.id));
     const pending = SLOTS.filter(x => x.slut > h && !done.has(x.id));
-    return { day, h, log, eaten, p, k: sum('k'), f: sum('f'), goal, rem: goal - eaten, pending };
+    return { day, h, log, eaten, p, carry: carry(s, day, day), watch: watchAdd(s, day), burn: burned(s, day, now), k: sum('k'), f: sum('f'), goal, rem: goal - eaten, pending };
   }
   const slotAt = h => SLOTS.find(x => x.slut > h) || SLOTS[4];
 
@@ -316,7 +348,7 @@
     for (const l of s.list) if (!l.done && l.ing && s.ing[l.ing]) ctx.pantry.push({ ing: l.ing, q: l.q, bought: t.day, bb: addDays(t.day, s.ing[l.ing].shelf) });
     for (let d = 0; d <= days; d++) {
       ctx.day = addDays(t.day, d);
-      const slots = d ? SLOTS : t.pending; let rem = d ? goalFor(s, ctx.day) : t.rem, w = slots.reduce((a, x) => a + x.w, 0);
+      const slots = d ? SLOTS : t.pending; let rem = d ? goalFor(s, ctx.day, t.day) : t.rem, w = slots.reduce((a, x) => a + x.w, 0);
       for (const slot of slots) {
         if (rem < 120) break;
         const x = pickInto(s, slot, Math.min(slot.max || 1300, rem * slot.w / w), ctx); w -= slot.w;
@@ -343,7 +375,7 @@
   function makeMenu(s, now, days = 7) {
     const t = today(s, now), ctx = context(s, now), out = {}; ctx.used = {};
     for (let d = 0; d < days; d++) {
-      const day = ctx.day = addDays(t.day, d), slots = d ? SLOTS : t.pending; let rem = d ? goalFor(s, day) : t.rem, w = slots.reduce((a, x) => a + x.w, 0);
+      const day = ctx.day = addDays(t.day, d), slots = d ? SLOTS : t.pending; let rem = d ? goalFor(s, day, t.day) : t.rem, w = slots.reduce((a, x) => a + x.w, 0);
       out[day] = {};
       for (const slot of slots) {
         if (rem < 120) break;
@@ -361,7 +393,7 @@
   function menuDays(s, now) {
     const t = today(s, now), ctx = context(s, now);
     return Object.keys(s.menu).filter(d => d >= t.day).sort().map(day => {
-      ctx.day = day; const now0 = day === t.day, slots = now0 ? t.pending : SLOTS, goal = goalFor(s, day);
+      ctx.day = day; const now0 = day === t.day, slots = now0 ? t.pending : SLOTS, goal = goalFor(s, day, t.day);
       let rem = now0 ? t.rem : goal, w = slots.reduce((a, x) => a + x.w, 0), sum = now0 ? t.eaten : 0;
       const rows = slots.map(slot => { const m = s.menu[day][slot.id], target = Math.min(slot.max || 1300, Math.max(150, rem * slot.w / w)); w -= slot.w; if (!m) return { slot, target, empty: true }; const x = m.meal ? usable(s, s.meals[m.meal]) ? { ...score(s, m.meal, target, ctx), slot } : { slot, target, empty: true } : { slot, target, skip: true, kcal: Math.round(target) }; if (x.kcal) { rem -= x.kcal; sum += x.kcal; } return x; });
       return { day, rows, sum, goal, heavy: s.settings.extra > 0 && heavyDay(s, day) };
@@ -375,9 +407,26 @@
 
   function history(s, now, n = 14) {
     const end = dayOf(now), out = [];
-    for (let i = n - 1; i >= 0; i--) { const day = addDays(end, -i), l = s.log.filter(x => x.day === day); out.push({ day, kcal: l.reduce((a, x) => a + x.kcal, 0), p: l.reduce((a, x) => a + x.p, 0), goal: s.goals[day] || goalFor(s, day), any: l.length > 0 }); }
+    for (let i = n - 1; i >= 0; i--) { const day = addDays(end, -i), l = s.log.filter(x => x.day === day); out.push({ day, kcal: l.reduce((a, x) => a + x.kcal, 0), p: l.reduce((a, x) => a + x.p, 0), goal: s.goals[day] || goalFor(s, day), any: l.length > 0, burn: burned(s, day, now) }); }
     return out;
   }
+  /* Styrka: bästa set per dag, omräknat till uppskattat max (Epley) så att olika repetitioner går att jämföra */
+  const e1 = l => l.kg > 0 ? l.kg * (1 + Math.min(l.reps, 15) / 30) * (l.reps === 1 ? 30 / 31 : 1) : l.reps;
+  function lifts(s, now) {
+    const by = {}; for (const l of s.lifts) (by[l.n.toLowerCase()] = by[l.n.toLowerCase()] || []).push(l);
+    const cut = addDays(dayOf(now), -56);
+    return Object.values(by).map(a => {
+      const w = a.some(l => l.kg > 0), use = a.filter(l => !w || l.kg > 0), days = {}; for (const l of use) if (!days[l.day] || e1(l) > e1(days[l.day])) days[l.day] = l;
+      const best = Object.keys(days).sort().map(d => ({ ...days[d], v: r1(e1(days[d])) })), rec = best.filter(x => x.day >= cut), last = best[best.length - 1];
+      return { n: last.n, w, best, last, sets: a.filter(l => l.day === last.day), pct: rec.length > 1 ? Math.round((last.v / rec[0].v - 1) * 1000) / 10 : null, since: rec.length ? rec[0].day : null };
+    }).sort((a, b) => a.last.day < b.last.day ? 1 : -1);
+  }
+  function liftSummary(s, now) {
+    const l = lifts(s, now).filter(x => x.pct != null); if (!l.length) return null;
+    const cut = addDays(dayOf(now), -56), w = s.weights.filter(x => x.day >= cut).sort((a, b) => a.day < b.day ? -1 : 1);
+    return { pct: r1(l.reduce((a, x) => a + x.pct, 0) / l.length), n: l.length, kg: w.length > 1 ? r1(w[w.length - 1].kg - w[0].kg) : null };
+  }
+
   /* Ungefär när målvikten nås: mätt takt om den finns, annars beräknat överskott */
   function forecast(s, now) {
     const target = s.settings.malvikt; if (!target) return null;
@@ -484,6 +533,26 @@
       }
       s.log.push({ id: uid(s), day: dayOf(at), ts: +at, slot: slotAt(hourOf(at)).id, meal: null, n: text(a.n || 'Annat', 'Namn'), t: 'annat', portion: 1, kcal: Math.round(num(a.kcal, 1, 5000, 'Kalorier')), p: Math.round(num(a.p || 0, 0, 400, 'Protein')), k: Math.round(num(a.k || 0, 0, 900, 'Kolhydrater')), f: Math.round(num(a.f || 0, 0, 400, 'Fett')), taken: [] });
     },
+    activity(s, a, now) {
+      const d = iso(new Date(now)), h = new Date(now).getHours() + new Date(now).getMinutes() / 60, x = s.act[d] || {}, y = { h: r1(h) };
+      for (const k of ['a', 'r', 'm', 's']) { const v = Number(a[k]); y[k] = a[k] != null && isFinite(v) && v >= 0 && v < 200000 ? Math.max(Math.round(v), x[k] || 0) : x[k] ?? null; }
+      s.act[d] = y;
+    },
+    copy(s, a, now) {
+      const t = today(s, now), src = a.ids ? s.log.filter(l => a.ids.includes(l.id)) : s.log.filter(l => l.day === addDays(t.day, -1)); if (!src.length) throw new Error('Det finns inget att kopiera.');
+      for (const l of src) {
+        const taken = [], m = l.meal && !l.box && s.meals[l.meal]; if (m) { const c = calc(s, m, l.portion); for (const g in c.items) taken.push(...take(s.pantry, g, c.items[g], t.day).out); }
+        const { box, ...rest } = l; s.log.push({ ...rest, id: uid(s), day: t.day, ts: +new Date(now), slot: a.ids && a.ids.length === 1 ? slotAt(t.h).id : l.slot, taken });
+      }
+    },
+    uneatMany(s, a) { for (const id of a.ids || []) if (s.log.some(l => l.id === id)) ACT.uneat(s, { id }); },
+    water(s, a, now) { const d = dayOf(now); s.water[d] = Math.min(15000, Math.max(0, (s.water[d] || 0) + num(a.ml, -5000, 5000, 'Mängden'))); },
+    krea(s, a, now) { s.krea[dayOf(now)] = !!a.val; },
+    lift(s, a, now) {
+      const n = text(a.n, 'Övningen', 50), kg = num(a.kg === '' || a.kg == null ? 0 : a.kg, 0, 600, 'Vikten'), reps = Math.round(num(a.reps, 1, 100, 'Repetitioner')), sets = Math.round(num(a.sets || 1, 1, 20, 'Set'));
+      const old = s.lifts.find(l => l.n.toLowerCase() === n.toLowerCase()); s.lifts.push({ id: uid(s), day: dayOf(now), n: old ? old.n : n, kg, reps, sets }); if (s.lifts.length > 5000) s.lifts = s.lifts.slice(-5000);
+    },
+    unlift(s, a) { s.lifts = s.lifts.filter(l => l.id !== a.id); },
     boxCook(s, a, now) {
       const m = s.meals[a.meal]; if (!m) throw new Error('Rätten finns inte.');
       const n = Math.round(num(a.n, 1, 20, 'Antal lådor')), portion = num(a.portion || 1, 0.25, 4, 'Portionen'), c = calc(s, m, portion), day = dayOf(now);
@@ -566,6 +635,14 @@
       if ('extra' in a) n.extra = Math.round(num(a.extra || 0, 0, 1500, 'Tillägget'));
       if ('tunga' in a) n.tunga = [...new Set([].concat(a.tunga).map(Number).filter(x => x >= 0 && x <= 6))];
       if ('malvikt' in a) n.malvikt = a.malvikt === '' || Number(a.malvikt) === 0 ? 0 : num(a.malvikt, 35, 250, 'Målvikten');
+      if ('sens' in a) for (const k of ['a', 'r', 'm', 's']) n.sens = { ...n.sens, [k]: /^(sensor\.[a-z0-9_]+|av)$/.test((a.sens || {})[k]) ? a.sens[k] : '' };
+      for (const k of ['klockmal', 'passauto', 'jamna', 'vatten', 'kreatin', 'kort', 'lampapa', 'lamptand']) if (k in a) n[k] = !!a[k];
+      if ('passmin' in a) n.passmin = Math.round(num(a.passmin, 5, 600, 'Minuterna'));
+      if ('vattenmal' in a) n.vattenmal = Math.round(num(a.vattenmal, 500, 6000, 'Vattenmålet'));
+      if ('vattentider' in a) n.vattentider = [].concat(a.vattentider).filter(x => /^([01]\d|2[0-3]):[0-5]\d$/.test(x)).slice(0, 6);
+      if ('kreatintid' in a) n.kreatintid = /^([01]\d|2[0-3]):[0-5]\d$/.test(a.kreatintid) ? a.kreatintid : '';
+      if ('lampa' in a) n.lampa = /^light\.[a-z0-9_]+$/.test(a.lampa) ? a.lampa : '';
+      if ('lampgrans' in a) n.lampgrans = Math.round(num(a.lampgrans, 100, 2000, 'Gränsen'));
       if ('rost' in a) n.rost = !!a.rost;
       if ('person' in a) n.person = /^person\.[a-z0-9_]+$/.test(a.person) ? a.person : '';
       if ('affar' in a) n.affar = [].concat(a.affar).filter(x => /^zone\.[a-z0-9_]+$/.test(x)).slice(0, 10);
@@ -580,7 +657,7 @@
     reset(s) { const keep = s.settings, n = initial(); n.settings = keep; Object.assign(s, n); },
     import(s, a) {
       const d = a.data; if (!d || d.v !== 1 || !d.settings || !d.ing || !d.meals || !Array.isArray(d.pantry) || !Array.isArray(d.log) || !Array.isArray(d.list) || !Array.isArray(d.weights)) throw new Error('Det där är inte data från Kaloriappen.');
-      const n = upgrade(clone(d)), o = s.settings; n.settings = { ...n.settings, todo: o.todo, notify: o.notify, ai: o.ai, person: o.person, affar: o.affar, rost: o.rost };
+      const n = upgrade(clone(d)), o = s.settings; n.settings = { ...n.settings, todo: o.todo, notify: o.notify, ai: o.ai, person: o.person, affar: o.affar, rost: o.rost, sens: o.sens, lampa: o.lampa, lampapa: o.lampapa, kort: o.kort }; n.lamp = s.lamp;
       n.haRemove = []; for (const l of n.list) delete l.uid; Object.assign(s, n);
     }
   };
@@ -590,7 +667,8 @@
     const c = clone(s); ACT[type](c, a || {}, now);
     staples(c, now);
     const day = dayOf(now), old = addDays(day, -400);
-    if (c.log.some(l => l.day === day)) c.goals[day] = goalFor(c, day);
+    if (c.log.some(l => l.day === day)) { c.goals[day] = goalFor(c, day); c.bas[day] = baseFor(c, day); }
+    for (const m of [c.act, c.bas, c.water, c.krea]) for (const k in m) if (k < old) delete m[k];
     for (const k in c.menu) if (k < day) delete c.menu[k];
     for (const k in c.heavy) if (k < addDays(day, -30)) delete c.heavy[k];
     for (const k in c.goals) if (k < old) delete c.goals[k];
@@ -623,5 +701,5 @@
     return Math.round(should - t.eaten);
   }
 
-  return { SECTIONS, TYPES, SLOTS, PRIO, initial, act, buy, today, suggest, plan, needs, expiring, stock, calc, usable, score, context, maintenance, calcGoal, proteinGoal, weightAdvice, fmtQty, packText, listText, findIng, behind, dayOf, hourOf, addDays, diffDays, iso, parse, slotAt, addToList, uid, recent, product, upgrade, goalFor, heavyDay, fatGoal, carbGoal, makeMenu, menuDays, options, history, forecast, findLoose, findMeal, ascii };
+  return { SECTIONS, TYPES, SLOTS, PRIO, initial, act, buy, today, suggest, plan, needs, expiring, stock, calc, usable, score, context, maintenance, calcGoal, proteinGoal, weightAdvice, fmtQty, packText, listText, findIng, behind, dayOf, hourOf, addDays, diffDays, iso, parse, slotAt, addToList, uid, recent, product, upgrade, goalFor, baseFor, heavyDay, typical, burned, bmr, lifts, liftSummary, fatGoal, carbGoal, makeMenu, menuDays, options, history, forecast, findLoose, findMeal, ascii };
 });

@@ -33,6 +33,24 @@ Söktexten skickas till Open Food Facts, och AI-frågor till den AI-tjänst du h
 - **Egen automation** kan logga genom att skicka händelsen `kaloriappen_logga` med `text: en chokladshake`.
 - **Affären** måste finnas som zon i Home Assistant, och telefonen måste dela plats. Skapa zonen under Inställningar > Områden, etiketter och zoner.
 
+## Apple Watch
+
+1. Öppna Home Assistant-appen på din iPhone och gå till Inställningar > Companion-app > Sensorer > Apple Health-sensorer.
+2. Slå på aktiv energi, viloenergi, träningsminuter och steg, och godkänn i rutan från Apple Hälsa.
+3. Kaloriappen hittar sensorerna själv. Annars väljer du dem under Mål > Apple Watch.
+
+Värdena kommer när telefonen skickar dem, inte direkt. Efter fem dagar vet appen vad som är vanligt för dig. Rör du dig då minst 100 kcal mer höjs målet med halva skillnaden, högst 500 kcal. Hårda pass och extra rörelse räknas inte dubbelt.
+
+## Panelkort
+
+Slå på kortet under Mål > Extra och ladda om Home Assistant. Välj sedan Lägg till kort på din panel och sök på Kaloriappen, eller skriv:
+
+```yaml
+type: custom:kaloriappen-kort
+```
+
+Kortets kod hämtas via jsDelivr från det här repot. När du stänger av det tas resursen bort. Knappen som loggar direkt fungerar bara för administratörer.
+
 ## Sensorer
 
 | Sensor | Innehåll |
@@ -40,6 +58,8 @@ Söktexten skickas till Open Food Facts, och AI-frågor till den AI-tjänst du h
 | `sensor.kaloriappen_atit` | Kalorier ätna i dag |
 | `sensor.kaloriappen_kvar` | Kalorier kvar. Attributet `efter_schemat` visar hur mycket du ligger efter |
 | `sensor.kaloriappen_protein` | Protein i dag |
+| `sensor.kaloriappen_balans` | Ätet minus förbränt hittills i dag, om klockan är ansluten |
+| `sensor.kaloriappen_vatten` | Vatten i dag |
 | `sensor.kaloriappen_forslag` | Nästa måltid |
 | `sensor.kaloriappen_shake` | Bästa shaken just nu |
 | `sensor.kaloriappen_inkop` | Antal varor att köpa, med namnen i `varor` |
