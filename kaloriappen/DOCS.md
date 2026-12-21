@@ -16,6 +16,16 @@
 - **Synken** går åt båda håll ungefär en gång i minuten. Det du säger till röstassistenten eller lägger till i Home Assistants lista kommer in i appen.
 - Datumen är uppskattningar från inköpsdagen. Förpackningens datum gäller, och du kan ändra det under Hemma.
 
+## Logga sådant som inte finns i appen
+
+Tryck på **Logga något annat** under I dag.
+
+- **Sök** letar i den öppna databasen Open Food Facts. Du kan skriva ett namn eller siffrorna under streckkoden.
+- **Fråga AI** uppskattar en måltid du beskriver med egna ord. Det kräver en AI-tjänst i Home Assistant med en AI-uppgift (AI task).
+- **Skriv själv** om du redan vet värdena.
+
+Söktexten skickas till Open Food Facts, och AI-frågor till den AI-tjänst du har valt. Inget annat från appen skickas med. Data från [Open Food Facts](https://openfoodfacts.org) har licensen ODbL och läggs in av frivilliga, så rimlighetskolla värdena.
+
 ## Sensorer
 
 | Sensor | Innehåll |

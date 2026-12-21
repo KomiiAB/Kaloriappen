@@ -130,7 +130,7 @@
       v: 1, seq: 0,
       settings: {
         kon: 'man', alder: 30, langd: 175, vikt: 70, aktivitet: 1.55, overskott: 300, goal: 0, klar: false,
-        dagar: 4, todo: '', notify: '', tider: ['10:30', '15:00', '20:30'], autolista: false
+        dagar: 4, todo: '', notify: '', ai: '', tider: ['10:30', '15:00', '20:30'], autolista: false
       },
       ing: {}, meals: {}, pantry: [], log: [], list: [], weights: [], haRemove: [], valt: false
     };
@@ -194,7 +194,9 @@
   function today(s, now) {
     const day = dayOf(now), h = hourOf(now), log = s.log.filter(l => l.day === day);
     const eaten = log.reduce((a, l) => a + l.kcal, 0), p = log.reduce((a, l) => a + l.p, 0);
-    const done = new Set(log.map(l => l.slot));
+    /* En liten dryck räknas inte som en hel måltid */
+    const per = {}; for (const l of log) per[l.slot] = (per[l.slot] || 0) + l.kcal;
+    const done = new Set(SLOTS.filter(x => (per[x.id] || 0) >= x.w * s.settings.goal * 0.4).map(x => x.id));
     const pending = SLOTS.filter(x => x.slut > h && !done.has(x.id));
     return { day, h, log, eaten, p, goal: s.settings.goal, rem: s.settings.goal - eaten, pending };
   }
@@ -370,8 +372,12 @@
       s.log.push({ id: uid(s), day: t.day, ts: +new Date(now), slot, meal: a.meal, n: m.n, t: m.t, portion, kcal: c.kcal, p: c.p, taken });
     },
     eatFree(s, a, now) {
-      const t = today(s, now);
-      s.log.push({ id: uid(s), day: t.day, ts: +new Date(now), slot: slotAt(t.h).id, meal: null, n: text(a.n || 'Annat', 'Namn'), t: 'annat', portion: 1, kcal: Math.round(num(a.kcal, 1, 5000, 'Kalorier')), p: Math.round(num(a.p || 0, 0, 400, 'Protein')), taken: [] });
+      const at = new Date(now);
+      if (a.at) {
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(a.at)) throw new Error('Skriv tiden som 14:30.');
+        const [h, m] = a.at.split(':').map(Number); at.setHours(h, m, 0, 0); if (at > new Date(now)) at.setDate(at.getDate() - 1);
+      }
+      s.log.push({ id: uid(s), day: dayOf(at), ts: +at, slot: slotAt(hourOf(at)).id, meal: null, n: text(a.n || 'Annat', 'Namn'), t: 'annat', portion: 1, kcal: Math.round(num(a.kcal, 1, 5000, 'Kalorier')), p: Math.round(num(a.p || 0, 0, 400, 'Protein')), taken: [] });
     },
     uneat(s, a) { const l = byId(s.log, a.id); for (const b of l.taken || []) if (s.ing[b.ing]) put(s, b); s.log = s.log.filter(x => x !== l); },
     listAdd(s, a) {
@@ -428,6 +434,7 @@
       if ('dagar' in a) n.dagar = Math.round(num(a.dagar, 1, 10, 'Antal dagar'));
       if ('todo' in a) { n.todo = /^todo\.[a-z0-9_]+$/.test(a.todo) ? a.todo : ''; if (n.todo !== o.todo) { s.haRemove = []; for (const l of s.list) delete l.uid; } }
       if ('notify' in a) n.notify = /^notify\.[a-z0-9_]+$/.test(a.notify) ? a.notify : '';
+      if ('ai' in a) n.ai = /^ai_task\.[a-z0-9_]+$/.test(a.ai) ? a.ai : '';
       if ('tider' in a) n.tider = [].concat(a.tider).filter(x => /^([01]\d|2[0-3]):[0-5]\d$/.test(x)).slice(0, 6);
       if ('autolista' in a) n.autolista = !!a.autolista;
       if (a.recalc) n.goal = calcGoal(n);
@@ -439,7 +446,7 @@
     reset(s) { const keep = s.settings, n = initial(); n.settings = keep; Object.assign(s, n); },
     import(s, a) {
       const d = a.data; if (!d || d.v !== 1 || !d.settings || !d.ing || !d.meals || !Array.isArray(d.pantry) || !Array.isArray(d.log) || !Array.isArray(d.list) || !Array.isArray(d.weights)) throw new Error('Det där är inte data från Kaloriappen.');
-      const n = { ...initial(), ...clone(d) }; n.settings = { ...initial().settings, ...n.settings, todo: s.settings.todo, notify: s.settings.notify };
+      const n = { ...initial(), ...clone(d) }; n.settings = { ...initial().settings, ...n.settings, todo: s.settings.todo, notify: s.settings.notify, ai: s.settings.ai };
       n.haRemove = []; for (const l of n.list) delete l.uid; Object.assign(s, n);
     }
   };
@@ -451,6 +458,24 @@
     return c;
   }
 
+  /* Eget loggat, senaste först, för att kunna logga samma sak igen */
+  function recent(s, n = 6) {
+    const seen = new Set(), out = [];
+    for (let i = s.log.length - 1; i >= 0 && out.length < n; i--) { const l = s.log[i]; if (!l.meal && !seen.has(l.n)) { seen.add(l.n); out.push({ n: l.n, kcal: l.kcal, p: l.p }); } }
+    return out;
+  }
+  /* Produkt från Open Food Facts till appens format */
+  function product(h) {
+    const x = h && h.nutriments || {}, kcal = Number(x['energy-kcal_100g'] ?? x['energy-kj_100g'] / 4.184), p = Number(x.proteins_100g || 0);
+    const name = String(h && (h.product_name_sv || h.product_name) || '').trim();
+    if (!name || !isFinite(kcal) || kcal < 0 || kcal > 950) return null;
+    const brand = [].concat(h.brands || []).join(', ').replace(/\b[a-z]{2}:/g, '').split(',')[0].trim();
+    const q = String(h.quantity || ''), m = q.match(/^\s*(\d+(?:[.,]\d+)?)\s*(kg|g|cl|dl|ml|l)\b/i);
+    const pack = m ? parseFloat(m[1].replace(',', '.')) * { kg: 1000, g: 1, cl: 10, dl: 100, ml: 1, l: 1000 }[m[2].toLowerCase()] : 0, serv = Number(h.serving_quantity) || 0;
+    const amount = serv > 0 && serv <= 1500 ? serv : pack > 0 && pack <= 500 ? pack : 100;
+    return { n: (brand && !name.toLowerCase().includes(brand.toLowerCase()) ? brand[0].toUpperCase() + brand.slice(1) + ' ' : '') + name, kcal: Math.round(kcal), p: r1(isFinite(p) ? p : 0), amount: Math.round(amount), guess: amount === 100 && !serv, u: /l$/i.test(m ? m[2] : '') ? 'ml' : 'g' };
+  }
+
   /* Ligger man efter? Används för påminnelser */
   function behind(s, now) {
     const t = today(s, now), h = t.h;
@@ -458,5 +483,5 @@
     return Math.round(should - t.eaten);
   }
 
-  return { SECTIONS, TYPES, SLOTS, PRIO, initial, act, buy, today, suggest, plan, needs, expiring, stock, calc, usable, score, context, maintenance, calcGoal, proteinGoal, weightAdvice, fmtQty, packText, listText, findIng, behind, dayOf, hourOf, addDays, diffDays, iso, parse, slotAt, addToList, uid };
+  return { SECTIONS, TYPES, SLOTS, PRIO, initial, act, buy, today, suggest, plan, needs, expiring, stock, calc, usable, score, context, maintenance, calcGoal, proteinGoal, weightAdvice, fmtQty, packText, listText, findIng, behind, dayOf, hourOf, addDays, diffDays, iso, parse, slotAt, addToList, uid, recent, product };
 });
