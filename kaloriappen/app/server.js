@@ -286,7 +286,7 @@ const command = o => new Promise((ok, no) => {
   setTimeout(() => waiting.delete(id) && no(new Error('inget svar')), 10000);
 });
 /* Panelkortet laddas som en resurs i Home Assistant. Läggs bara till när användaren slår på det. */
-const CARD = '/gh/KomiiAB/Kaloriappen@v2.1.0/kaloriappen/kort.js', CARDURL = 'https://cdn.jsdelivr.net' + CARD;
+const CARD = '/gh/KomiiAB/Kaloriappen@dc8200d50c54a3bf6aa410e19cbc7227466b248b/kaloriappen/kort.js', CARDURL = 'https://cdn.jsdelivr.net' + CARD;
 async function card() {
   const want = state.settings.kort; if (!want && ha.kort !== 'på') { if (cardClean) return; }
   try {

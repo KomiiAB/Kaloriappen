@@ -1,6 +1,6 @@
 # Ändringar
 
-## 2.1.0
+## 2.1.1
 
 - Apple Watch: förbränt mot ätet i dag, och överskott per dag i en graf
 - Målet höjs försiktigt när du rör dig mer än vanligt, och hårda pass känns av
