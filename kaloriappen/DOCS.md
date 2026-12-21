@@ -1,0 +1,67 @@
+# Kaloriappen
+
+## Installera
+
+1. Gå till Inställningar > Appar > Installera app i Home Assistant.
+2. Välj **Förråd** (Repositories) i menyn uppe till höger och lägg till adressen till det här GitHub-repot.
+3. Stäng rutan, ladda om sidan och öppna **Kaloriappen** längst ner i butiken.
+4. Installera, starta och slå på **Visa i sidofältet**. Första bygget tar några minuter.
+5. Fyll i dina uppgifter under **Mål**, välj inköpslista och telefon där, och kryssa i det du äter under **Mat**.
+
+## Så fungerar det
+
+- **Målet** räknas med Mifflin-St Jeor gånger aktivitet plus överskott. Efter två veckor och minst tre vägningar föreslår appen en ändring utifrån vikten.
+- **Förslagen** väger in vad som är kvar av målet, vad du brukar logga, favoriter, vad som finns hemma och vad som snart går ut.
+- **Inköpslistan** räknar fram vad som saknas för de närmaste dagarna. När du bockar av en vara hamnar den under Hemma med ett bäst före-datum.
+- **Synken** går åt båda håll ungefär en gång i minuten. Det du säger till röstassistenten eller lägger till i Home Assistants lista kommer in i appen.
+- Datumen är uppskattningar från inköpsdagen. Förpackningens datum gäller, och du kan ändra det under Hemma.
+
+## Sensorer
+
+| Sensor | Innehåll |
+|---|---|
+| `sensor.kaloriappen_atit` | Kalorier ätna i dag |
+| `sensor.kaloriappen_kvar` | Kalorier kvar. Attributet `efter_schemat` visar hur mycket du ligger efter |
+| `sensor.kaloriappen_protein` | Protein i dag |
+| `sensor.kaloriappen_forslag` | Nästa måltid |
+| `sensor.kaloriappen_shake` | Bästa shaken just nu |
+| `sensor.kaloriappen_inkop` | Antal varor att köpa, med namnen i `varor` |
+| `sensor.kaloriappen_gar_ut` | Antal varor som går ut inom två dagar |
+
+### Kort till en panel
+
+```yaml
+type: entities
+title: Kalorier
+entities:
+  - sensor.kaloriappen_kvar
+  - sensor.kaloriappen_forslag
+  - sensor.kaloriappen_shake
+  - sensor.kaloriappen_gar_ut
+```
+
+### Inköpslistan i telefonen när du kommer till affären
+
+Skapa en zon för affären och byt ut `person.jag`, `zone.affaren` och telefonens namn.
+
+```yaml
+alias: Inköpslista vid affären
+triggers:
+  - trigger: zone
+    entity_id: person.jag
+    zone: zone.affaren
+    event: enter
+conditions:
+  - condition: numeric_state
+    entity_id: sensor.kaloriappen_inkop
+    above: 0
+actions:
+  - action: notify.mobile_app_min_telefon
+    data:
+      title: Att handla
+      message: "{{ state_attr('sensor.kaloriappen_inkop', 'varor') | join(', ') }}"
+```
+
+## Data
+
+Allt sparas lokalt i appens datamapp och följer med i Home Assistants säkerhetskopior.

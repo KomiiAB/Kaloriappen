@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="sv" data-mode="demo">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kaloriappen</title>
+<meta name="claude:search" content="Kaloriräknare på svenska för den som vill gå upp i vikt. Ett shakeglas fylls mot dagens mål, och appen föreslår måltider eller shakes efter hunger och vad som finns hemma. Har inköpslista, skafferi med bäst före-datum och egna rätter. Gult, kakaobrunt och hallonrött. Kallas även kalori-app, matplanerare eller bulk-app.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--sun:light-dark(#ffd23f,#3a2118);--sunink:light-dark(#2b1710,#ffe9b0);--bg:light-dark(#fff,#1c100b);--ink:light-dark(#2b1710,#fbeedd);--soft:light-dark(#6d5248,#cbb1a0);--line:light-dark(#e9ddd3,#432b21);--card:light-dark(#fff6d9,#2b1912);--red:light-dark(#c81e48,#ff7391);--btn:light-dark(#2b1710,#ffd23f);--btnink:light-dark(#fff,#2b1710);--glass:light-dark(#fff8,#fff1)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Familjen Grotesk","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(44px,13vw,76px);line-height:1;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+h2{font-size:23px;line-height:1.2;font-weight:700}h3{font-size:18px;line-height:1.25;font-weight:600}
+.s{color:var(--soft);font-size:14.5px}.r{color:var(--red);font-weight:600}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border:0;border-radius:12px;padding:8px 16px;background:var(--btn);color:var(--btnink);font-weight:600}
+button.q{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+button.t{background:none;color:var(--ink);padding:8px;text-decoration:underline;text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+input,select,textarea{width:100%;min-height:46px;font-size:16px;padding:9px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg)}
+input[type=checkbox]{width:24px;height:24px;min-height:0;accent-color:var(--red);flex:none;margin:0}
+label{display:grid;gap:4px;font-size:14.5px;font-weight:500}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wrap{max-width:760px;margin:auto;padding:0 18px}
+main{padding-bottom:110px}section{padding:26px 0 0}
+.row{display:flex;gap:10px;align-items:center}.row>.g{flex:1}.wrapf{flex-wrap:wrap}
+.li{display:flex;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}.li>.g{flex:1}
+.li button,form.row button{flex:none;white-space:nowrap}.li .link{flex:1;white-space:normal}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.link{all:unset;cursor:pointer;display:block;flex:1}.link:focus-visible{outline:3px solid var(--red);border-radius:6px}
+</style>
+</head>
+<body>
+<style>
+#hero{background:var(--sun);color:var(--sunink)}
+#hero .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(130px,42%);gap:8px;align-items:center;padding-top:18px;padding-bottom:18px;min-height:300px}
+#hero p{font-size:17px;margin-top:8px}#hero svg{width:100%;max-width:240px;justify-self:end;display:block;overflow:visible}
+#hero .head{grid-column:1/-1}.demo{font-size:13.5px;padding-bottom:10px}
+.demo button{min-height:32px;padding:2px 6px;color:inherit}
+nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);z-index:5;padding-bottom:env(safe-area-inset-bottom,0)}
+nav div{display:grid;grid-template-columns:repeat(5,1fr);max-width:760px;margin:auto}
+nav button{background:none;color:var(--soft);border-radius:0;padding:6px 2px 8px;min-height:60px;font-size:13.5px;font-weight:500;display:grid;justify-items:center;gap:2px}
+nav button[aria-current]{color:var(--red);font-weight:700}nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<div id="hero"></div>
+<style>
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--card);border-radius:14px;padding:4px;margin:10px 0 14px}
+.seg button{background:none;color:var(--ink);padding:8px 4px}.seg button[aria-pressed=true]{background:var(--btn);color:var(--btnink)}
+.top{background:var(--card);border-radius:18px;padding:18px;display:grid;gap:10px}
+.top h2{font-size:26px}.big{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.n{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.slot{width:86px;flex:none;color:var(--soft);font-size:14.5px}
+.done{opacity:.6}.done .nm{text-decoration:line-through}
+details>summary{cursor:pointer;padding:12px 0;font-weight:600}
+dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(560px,100%);max-width:100%;max-height:92%;border-radius:22px 22px 0 0;margin:auto auto 0}
+@media(min-width:640px){dialog{margin:auto;border-radius:22px}}
+dialog::backdrop{background:#160b07a6}dialog .in{padding:22px 18px 26px;display:grid;gap:14px}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--btn);color:var(--btnink);border-radius:12px;padding:8px 16px;z-index:9;display:flex;gap:10px;align-items:center;width:max-content;max-width:calc(100% - 32px)}
+#toast[hidden]{display:none}#toast button{background:none;color:inherit;text-decoration:underline;padding:4px}
+.step{display:flex;align-items:center;gap:4px}.step button{padding:0;width:44px;font-size:20px}.step b{min-width:62px;text-align:center}
+form{display:grid;gap:14px}
+</style>
+<main class="wrap" id="main"></main>
+<dialog id="dlg" aria-labelledby="dt"><div class="in" id="dlgin"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<nav aria-label="Vyer"><div id="nav"></div></nav>
+<script src="core.js"></script>
+<script>
+{
+const C=Core,$=q=>document.querySelector(q),DEMO=document.documentElement.dataset.mode==='demo',KEY='kaloriappen-demo-1';
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=n=>Math.round(n).toLocaleString('sv-SE'),dec=n=>String(n).replace('.',',');
+const cap=s=>s[0].toUpperCase()+s.slice(1);
+let S=null,HA={ok:false,msg:'',todos:[],notifies:[]},tab='idag',hunger='hungrig',find='',form=null,tt=0;
+const now=()=>new Date();
+const wd=d=>cap(C.parse(d).toLocaleDateString('sv-SE',{weekday:'long'}));
+const when=n=>n<0?'gick ut '+(n===-1?'i går':'för '+-n+' dagar sedan'):n===0?'går ut i dag':n===1?'går ut i morgon':n<60?'håller '+n+' dagar':'håller länge';
+
+/* ---- Demo: exempeldata så att man ser appen i bruk ---- */
+function sample(){
+  let s=C.initial();const t=now(),d=C.dayOf(t),bb={banan:1,mjolk:4,yoghurt:6,avokado:1,brod:2,kyckling:1,agg:15,paprika:4};
+  const q={banan:4,mjolk:2200,yoghurt:700,avokado:1,brod:9,kyckling:700,agg:8,paprika:2,havre:900,jordnot:250,protein:600,ris:800,pasta:350,kakao:120,honung:200,ost:300,smor:300,gronsaker:450,olja:300,blabar:300,curry:80,kokos:400,lok:3};
+  for(const g in q)s=C.act(s,'pantryAdd',{ing:g,q:q[g],bb:C.addDays(d,bb[g]||s.ing[g].shelf)},t);
+  const at=h=>{const x=new Date(t);if(x.getHours()<4)x.setDate(x.getDate()-1);x.setHours(h,20,0,0);return x},keep=C.act(s,'reset',{},t)&&JSON.stringify(s.pantry),h=C.hourOf(t);
+  if(h>8)s=C.act(s,'eat',{meal:'grot',portion:1},at(8));
+  if(h>13)s=C.act(s,'eat',{meal:'bolognese',portion:1},at(12));
+  if(h>18.5)s=C.act(s,'eat',{meal:'m_notter',portion:1},at(15));
+  s.pantry=JSON.parse(keep);
+  s=C.act(s,'listAdd',{ing:'mjolk',q:1500,prio:1},t);s=C.act(s,'listAdd',{n:'Diskmedel'},t);
+  return s;
+}
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+async function boot(){
+  if(DEMO){try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}if(!S||S.v!==1)S=sample();render()}
+  else{await pull();setInterval(()=>{if(!document.hidden&&!$('#dlg').open&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))pull()},15000);
+    if(S&&!S.valt&&!S.log.length){tab=S.settings.klar?'mat':'mer';render()}}
+}
+async function pull(){
+  try{const r=await fetch('api/state');if(!r.ok)throw 0;const j=await r.json(),same=S&&JSON.stringify([S,HA])===JSON.stringify([j.state,j.ha]);S=j.state;HA=j.ha;if(!same)render()}
+  catch(e){if(!S)$('#main').innerHTML='<section><h2>Appen svarar inte</h2><p>Kontrollera att Kaloriappen är startad i Home Assistant och ladda om.</p></section>'}
+}
+async function act(type,a,msg,undo){
+  try{
+    if(DEMO){S=C.act(S,type,a,now());store()}
+    else{const r=await fetch('api/act',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type,a})}),j=await r.json();if(!r.ok)throw new Error(j.error);S=j.state;HA=j.ha}
+    render();if(msg)toast(msg,undo);return true;
+  }catch(e){toast(e instanceof TypeError?'Ingen kontakt med appen. Försök igen.':e.message);return false}
+}
+function toast(m,undo){
+  const t=$('#toast');t.hidden=false;t.innerHTML='<span>'+esc(m)+'</span>'+(undo?'<button id="undo">Ångra</button>':'');
+  if(undo)$('#undo').onclick=()=>{t.hidden=true;undo()};
+  /* toasten måste synas även ovanpå en öppen dialog */
+  ($('#dlg').open?$('#dlg'):document.body).append(t);clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,undo?6500:3800);
+}
+
+/* ---- Glaset ---- */
+const COL={frukost:'#e9b872',mat:'#a4522f',mellis:'#f2d6a2',till:'#fff3dc',shake:'#ec5a7c',annat:'#8b6a5c'};
+function glass(t){
+  const max=Math.max(t.goal*1.12,t.eaten),Y=v=>262-v/max*222;let y=0,b='';
+  for(const l of t.log){const a=Y(y),c=Y(y+l.kcal);y+=l.kcal;b+=`<rect x="0" y="${c}" width="200" height="${a-c+.6}" fill="${COL[l.t]||COL.annat}"/>`}
+  const top=Y(y),g=Y(t.goal);
+  if(y)b+=`<ellipse cx="96" cy="${top}" rx="80" ry="7" fill="#fff" opacity=".35"/>`;
+  return `<svg viewBox="0 0 200 290" role="img" aria-label="${nf(t.eaten)} av ${nf(t.goal)} kcal"><defs><clipPath id="cp"><path d="M22 34H170L152 254Q151 264 141 264H51Q41 264 40 254Z"/></clipPath></defs>
+  <ellipse cx="98" cy="274" rx="66" ry="8" fill="#000" opacity=".16"/>
+  <path d="M130 38L150 -12L176 -20" fill="none" stroke="var(--red)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M14 26H178L159 256Q157 272 143 272H49Q35 272 33 256Z" fill="var(--glass)"/>
+  <g clip-path="url(#cp)">${b}<path d="M34 30L50 262H64L52 30Z" fill="#fff" opacity=".38"/></g>
+  <path d="M14 26H178L159 256Q157 272 143 272H49Q35 272 33 256Z" fill="none" stroke="var(--sunink)" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M20 ${g}H172" stroke="var(--sunink)" stroke-width="2.5" stroke-dasharray="7 6"/>
+  <text x="96" y="${g-5}" text-anchor="middle" font-size="15" font-weight="700" fill="${y>t.goal*1.02?'#2b1710':'var(--sunink)'}">mål ${nf(t.goal)}</text></svg>`;
+}
+
+/* ---- Vyer ---- */
+const miss=x=>x.missing.length?'Saknas: '+x.missing.map(m=>S.ing[m.ing].n.toLowerCase()).join(', '):'Allt finns hemma';
+const why=x=>x.hurry.filter(h=>h.left<=2).map(h=>S.ing[h.ing].n+' '+when(h.left)).slice(0,2).join(', ');
+const V={
+idag(){
+  const t=C.today(S,now()),g=C.suggest(S,now(),hunger),x=g.list[0],p=C.plan(S,now()),ex=C.expiring(S,now(),1),n=nf;
+  $('#hero').innerHTML=`<div class="wrap in"><div><h1>${n(Math.abs(t.rem))}</h1><p><b>${t.rem>0?'kcal kvar i dag':'kcal över målet'}</b></p><p>${n(t.eaten)} kcal ätet<br>${t.p} av ${C.proteinGoal(S.settings)} g protein</p></div>${glass(t)}</div>`;
+  const rest=g.list.slice(1,5),late=t.h>=22&&t.rem>900;
+  return `${S.settings.klar||DEMO?'':'<section><div class="top"><h2>Ställ in ditt mål</h2><p>Målet är ett exempel tills du har fyllt i ålder, längd, vikt och aktivitet.</p><div><button data-do="setup">Ställ in</button></div></div></section>'}<section><h2>Hur hungrig är du?</h2><div class="seg">${[['hungrig','Hungrig'],['lite','Lite'],['inte','Inte alls']].map(([k,l])=>`<button data-do="hunger" data-v="${k}" aria-pressed="${hunger===k}">${l}</button>`).join('')}</div>
+  ${x?`<div class="top"><div class="s">${hunger==='inte'?'Drick det här':'Förslag till '+(g.slot.id==='kvall'?'kvällen':g.slot.namn.toLowerCase())}</div><h2>${esc(x.meal.n)}</h2><div class="row"><span class="big">${n(x.kcal)} kcal</span><span class="s">${x.p} g protein${x.portion!==1?', '+dec(x.portion)+' portion':''}</span></div>
+  <p class="${x.missing.length?'r':'s'}">${esc(miss(x))}</p>${why(x)?`<p>${esc(why(x))}</p>`:''}<div class="row wrapf"><button data-do="eat" data-id="${esc(x.id)}" data-p="${x.portion}">${x.meal.t==='shake'?'Jag drack det':'Jag åt det'}</button><button class="q" data-do="meal" data-id="${esc(x.id)}" data-p="${x.portion}">Visa recept</button></div></div>`:'<p>Inga rätter passar. Slå på fler under Mat.</p>'}
+  ${rest.map(r=>`<div class="li"><button class="link" data-do="meal" data-id="${esc(r.id)}" data-p="${r.portion}"><h3>${esc(r.meal.n)}</h3><span class="s">${esc(miss(r))}</span></button><span class="n">${n(r.kcal)}</span></div>`).join('')}
+  <button class="t" data-do="free">Något annat? Skriv in kalorier själv</button></section>
+  ${ex.length?`<section><h2>Ät först</h2>${ex.map(e=>`<div class="li"><div class="g"><h3>${esc(e.n)}</h3><span class="${e.left<1?'r':'s'}">${C.fmtQty(e.q,S.ing[e.ing].u)}, ${when(e.left)}</span></div>${e.left<0?`<button class="q" data-do="toss" data-id="${esc(e.id)}">Ta bort</button>`:`<button class="q" data-do="freeze" data-id="${esc(e.id)}">Frys in</button>`}</div>`).join('')}</section>`:''}
+  ${t.rem>120?`<section><h2>Resten av dagen</h2>${late?'<p class="s">Det är sent och mycket kvar. En shake räcker, ta nya tag i morgon.</p>':p.list.map(r=>`<div class="li"><span class="slot">${r.slot.namn}</span><button class="link" data-do="meal" data-id="${esc(r.id)}" data-p="${r.portion}"><h3>${esc(r.meal.n)}</h3>${r.side?`<span class="s">+ ${esc(r.side.meal.n.toLowerCase())}, ${n(r.side.kcal)} kcal</span>`:''}</button><span class="n">${n(r.kcal)}</span></div>`).join('')+`<p class="s" style="padding-top:10px">Då landar dagen på ${n(p.end)} kcal.</p>`}</section>`:''}
+  <section><h2>Ätit i dag</h2>${t.log.length?t.log.map(l=>`<div class="li"><i style="width:14px;height:14px;border-radius:4px;flex:none;background:${COL[l.t]||COL.annat};box-shadow:0 0 0 1px var(--line)"></i><div class="g"><h3>${esc(l.n)}</h3><span class="s">${new Date(l.ts).toLocaleTimeString('sv-SE',{hour:'2-digit',minute:'2-digit'})}, ${n(l.kcal)} kcal</span></div><button class="t" data-do="uneat" data-id="${esc(l.id)}">Ta bort</button></div>`).join(''):'<p class="s">Inget än. Tryck på ett förslag när du har ätit.</p>'}</section>`;
+},
+lista(){
+  const L=S.list,open=L.filter(l=>!l.done),done=L.filter(l=>l.done),need=C.needs(S,now()),sec=l=>l.ing&&S.ing[l.ing]?S.ing[l.ing].sec:'Övrigt';
+  const row=l=>`<div class="li ${l.done?'done':''}"><input type="checkbox" id="b${esc(l.id)}" ${l.done?'checked':''} data-ch="buy" data-id="${esc(l.id)}" aria-label="Köpt: ${esc(l.n)}"><label class="g" for="b${esc(l.id)}" style="gap:0"><h3 class="nm">${esc(l.ing?S.ing[l.ing]?.n:l.n)}</h3>${l.done?'':`<span class="${l.prio===1?'r':'s'}">${C.PRIO[l.prio]||''}</span>`}</label>${l.done?'':l.ing?`<div class="step"><button class="q" data-do="qty" data-d="-1" data-id="${esc(l.id)}" aria-label="Minska">−</button><b>${C.packText(S.ing[l.ing],l.q)}</b><button class="q" data-do="qty" data-d="1" data-id="${esc(l.id)}" aria-label="Öka">+</button></div>`:`<button class="t" data-do="ldel" data-id="${esc(l.id)}">Ta bort</button>`}</div>`;
+  return head('Inköpslista',open.length?open.length+' '+(open.length===1?'vara':'varor')+' kvar. Bocka av i butiken så hamnar de under Hemma.':'Listan är tom.')+`
+  <section><form data-form="ladd" class="row"><input id="ladd" name="n" placeholder="Lägg till vara" aria-label="Lägg till vara" autocomplete="off" list="dl"><datalist id="dl">${Object.values(S.ing).map(i=>`<option value="${esc(i.n)}">`).join('')}</datalist><button>Lägg till</button></form></section>
+  ${C.SECTIONS.map(s=>{const r=open.filter(l=>sec(l)===s).sort((a,b)=>a.prio-b.prio);return r.length?`<section><h2>${s}</h2>${r.map(row).join('')}</section>`:''}).join('')}
+  ${need.length?`<section><div class="row wrapf"><h2 class="g">Förslag för ${S.settings.dagar} dagar</h2><button data-do="addall">Lägg till alla</button></div><p class="s">Det som saknas för maten du brukar äta.</p>${need.map(o=>`<div class="li"><div class="g"><h3>${esc(S.ing[o.ing].n)}, ${C.packText(S.ing[o.ing],o.q)}</h3><span class="s"><b class="${o.prio===1?'r':''}">${C.PRIO[o.prio]}.</b> ${o.late?`Köp först ${wd(C.addDays(C.dayOf(now()),o.first)).toLowerCase()}, den håller bara ${S.ing[o.ing].shelf} dagar.`:'Till '+esc(o.till[0].toLowerCase())+(o.till.length>1?' och '+(o.till.length-1)+' till':'')+'.'}</span></div><button class="q" data-do="add1" data-id="${esc(o.ing)}" data-q="${o.q}" data-p="${o.prio}">Lägg till</button></div>`).join('')}</section>`:'<section><p>Du har allt som behövs för de närmaste dagarna.</p></section>'}
+  ${done.length?`<section><div class="row"><h2 class="g">Köpt</h2><button class="q" data-do="lclear">Rensa köpta</button></div>${done.map(row).join('')}</section>`:''}`;
+},
+hemma(){
+  const d=C.dayOf(now()),P=S.pantry.filter(b=>S.ing[b.ing]).map(b=>({...b,left:C.diffDays(b.bb,d)})).sort((a,b)=>a.left-b.left);
+  const part=(h,f)=>{const r=P.filter(f);return r.length?`<section><h2>${h}</h2>${r.map(b=>`<div class="li"><button class="link" data-do="batch" data-id="${esc(b.id)}"><h3>${esc(S.ing[b.ing].n)}</h3><span class="${b.left<=1?'r':'s'}">${cap(when(b.left))}</span></button><span class="n">${C.fmtQty(b.q,S.ing[b.ing].u)}</span></div>`).join('')}</section>`:''};
+  return head('Hemma','Det som går ut först kommer först, och prioriteras i matförslagen.')+`<section><button data-do="padd">Lägg till vara hemma</button></section>`+(P.length?part('Ät snart',b=>b.left<=3)+part('Håller ett tag',b=>b.left>3&&b.left<=21)+part('Håller länge',b=>b.left>21):'<section><p>Här är tomt. Lägg in det du har, eller bocka av varor på inköpslistan.</p></section>');
+},
+mat(){
+  return head('Din mat','Kryssa bara i det du brukar äta. Förslagen bygger på det här och på vad du loggar.')+`<section class="row wrapf"><button data-do="mnew">Ny rätt</button><button class="q" data-do="ings">Råvaror</button></section>`+
+  Object.keys(C.TYPES).map(t=>`<section><h2>${C.TYPES[t]}</h2>${Object.entries(S.meals).filter(([,m])=>m.t===t).map(([id,m])=>{const off=Object.keys(m.items).filter(g=>S.ing[g]&&!S.ing[g].on);return `<div class="li"><input type="checkbox" id="m${esc(id)}" ${m.on?'checked':''} data-ch="mon" data-id="${esc(id)}" aria-label="Föreslå ${esc(m.n)}"><button class="link" data-do="meal" data-id="${esc(id)}" data-p="1"><h3>${esc(m.n)}</h3><span class="${off.length?'r':'s'}">${off.length?'Pausad: du äter inte '+esc(off.map(g=>S.ing[g].n.toLowerCase()).join(', ')):nf(C.calc(S,m,1).kcal)+' kcal'}</span></button>${t==='till'?'':`<button class="t" data-do="fav" data-id="${esc(id)}" aria-pressed="${m.fav}">${m.fav?'Favorit ♥':'Favorit ♡'}</button>`}</div>`}).join('')}</section>`).join('');
+},
+mer(){
+  const o=S.settings,w=C.weightAdvice(S),ws=S.weights.slice().sort((a,b)=>a.day<b.day?1:-1).slice(0,8),opt=(l,v)=>l.map(([k,n])=>`<option value="${esc(k)}" ${String(k)===String(v)?'selected':''}>${esc(n)}</option>`).join('');
+  const adv={tom:'Väg dig en gång i veckan, på morgonen före frukost. Efter två veckor och tre vägningar justerar appen målet efter hur det faktiskt går.',vantar:'Fortsätt väga dig. Appen ger råd efter två veckor och minst tre vägningar.',klar:`Du ändrar ${w.perWeek>0?'+':''}${dec(w.perWeek)} kg i veckan. `+(w.step>0?'Det går långsamt, så höj målet.':w.step<0?'Det går fort, så sänk målet lite.':'Lagom takt, behåll målet.')}[w.state];
+  return head('Mål och inställningar','')+`<section><h2>Vikt</h2><p style="margin:6px 0 12px">${adv}</p>${w.state==='klar'&&w.step?`<p style="margin-bottom:12px"><button data-do="goal" data-v="${w.goal}">Ändra målet till ${nf(w.goal)} kcal</button></p>`:''}<form data-form="weigh" class="row"><input id="kg" name="kg" inputmode="decimal" placeholder="Vikt i kg" aria-label="Vikt i kg"><button>Spara</button></form>${ws.map(x=>`<div class="li"><span class="g">${wd(x.day)} ${esc(x.day)}</span><b>${dec(x.kg)} kg</b><button class="t" data-do="unweigh" data-id="${esc(x.day)}">Ta bort</button></div>`).join('')}</section>
+  <section><h2>Kalorimål</h2><form data-form="goal" style="margin-top:10px"><div class="two"><label>Mål per dag, kcal<input id="goal" name="goal" inputmode="numeric" value="${o.goal}"></label><label>Handlar för, dagar<input id="dagar" name="dagar" inputmode="numeric" value="${o.dagar}"></label></div><button>Spara mål</button></form>
+  <details ${S.settings.klar||DEMO?'':'open'}><summary>Räkna fram målet</summary><form data-form="calc"><div class="two"><label>Kön<select id="kon" name="kon">${opt([['man','Man'],['kvinna','Kvinna']],o.kon)}</select></label><label>Ålder<input id="alder" name="alder" inputmode="numeric" value="${o.alder}"></label><label>Längd, cm<input id="langd" name="langd" inputmode="numeric" value="${o.langd}"></label><label>Vikt, kg<input id="vikt" name="vikt" inputmode="decimal" value="${dec(o.vikt)}"></label></div><label>Aktivitet<select id="aktivitet" name="aktivitet">${opt([[1.4,'Stillasittande'],[1.55,'Träning några gånger i veckan'],[1.75,'Träning nästan varje dag'],[1.9,'Daglig träning och aktivt jobb'],[2.1,'Mycket tungt arbete och träning']],o.aktivitet)}</select></label><label>Överskott, kcal per dag<input id="overskott" name="overskott" inputmode="numeric" value="${o.overskott}"></label><p class="s">Du beräknas göra av med ungefär ${nf(C.maintenance(o))} kcal om dagen. Det är en uppskattning, vågen avgör.</p><button>Räkna om</button></form></details></section>
+  <section><h2>Home Assistant</h2>${DEMO?'<p style="margin-top:6px">Kopplingen fungerar när appen är installerad i Home Assistant. Där väljer du inköpslista, notiser och tider här.</p>':`<p class="${HA.ok?'s':'r'}" style="margin:6px 0 12px">${esc(HA.msg)}</p><form data-form="ha"><label>Synka inköpslistan med<select id="todo" name="todo">${opt([['','Ingen'],...HA.todos.map(x=>[x.id,x.n])],o.todo)}</select></label><label>Påminn mig via<select id="notify" name="notify">${opt([['','Ingen'],...HA.notifies.map(x=>[x,x.replace('notify.mobile_app_','').replace('notify.','').replace(/_/g,' ')])],o.notify)}</select></label><label>Tider, med komma emellan<input id="tider" name="tider" value="${esc(o.tider.join(', '))}"></label><p class="s">Du får bara en påminnelse om du ligger efter.</p><label class="row" style="display:flex"><input type="checkbox" id="autolista" name="autolista" ${o.autolista?'checked':''}><span>Fyll på inköpslistan själv varje dag kl. 09</span></label><button>Spara</button></form>`}</section>
+  <section><h2>Flytta data</h2><p class="s" style="margin:6px 0 12px">Kopiera allt härifrån och klistra in i en annan installation av appen.</p><div class="row wrapf"><button class="q" data-do="copy">Kopiera mina data</button><button class="q" data-do="paste">Klistra in data</button><button class="t" data-do="reset">Börja om från början</button></div></section>`;
+}};
+const head=(h,p)=>{$('#hero').innerHTML=`<div class="wrap" style="padding-top:24px;padding-bottom:22px"><h1 style="font-size:36px">${h}</h1>${p?`<p>${p}</p>`:''}</div>`;return ''};
+const ICON={idag:'M6 4h12l-2 16H8zM7 10h10',lista:'M4 5h2l2 10h10l2-7H7M10 19h.1M16 19h.1',hemma:'M4 11l8-7 8 7v9H4zM10 20v-6h4v6',mat:'M7 3v7M4 3v4a3 3 0 006 0V3M7 10v11M17 3c-3 2-3 8 0 9zM17 12v9',mer:'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4'};
+function render(){
+  const y=scrollY;$('#main').innerHTML=V[tab]();
+  if(DEMO&&tab==='idag')$('#hero').insertAdjacentHTML('beforeend','<div class="wrap demo">Demo med exempeldata. Sparas bara i den här webbläsaren. <button class="t" data-do="reset">Töm och börja själv</button></div>');
+  const n=S.list.filter(l=>!l.done).length;
+  $('#nav').innerHTML=[['idag','I dag'],['lista','Lista'+(n?' ('+n+')':'')],['hemma','Hemma'],['mat','Mat'],['mer','Mål']].map(([k,l])=>`<button data-do="tab" data-v="${k}" ${tab===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>${l}</button>`).join('');
+  scrollTo(0,y);
+}
+function open(h){const d=$('#dlg');$('#dlgin').innerHTML=h;if(!d.open)d.showModal();d.scrollTop=0}
+const close=()=>{$('#dlg').close()};
+$('#dlg').addEventListener('close',()=>document.body.append($('#toast')));
+const X='<button type="button" class="q" data-do="close">Stäng</button>';
+
+function mealDlg(id,p){
+  const m=S.meals[id],c=C.calc(S,m,p),d=C.dayOf(now());let any=false;
+  const rows=Object.entries(c.items).map(([g,q])=>{const st=C.stock(S.pantry,g,d),ok=st>=q-.05;any=any||!ok;return `<div class="li"><span class="g">${esc(S.ing[g].n)}</span><b>${C.fmtQty(q,S.ing[g].u)}</b><span class="${ok?'s':'r'}" style="width:74px;text-align:right">${ok?'hemma':'saknas'}</span></div>`}).join('');
+  open(`<h2 id="dt">${esc(m.n)}</h2><p><b class="big">${nf(c.kcal)} kcal</b> <span class="s">${c.p} g protein</span></p>
+  <div class="row"><span class="g">Portion</span><div class="step"><button class="q" data-do="meal" data-id="${esc(id)}" data-p="${Math.max(.5,p-.25)}" aria-label="Mindre portion">−</button><b>${dec(p)}</b><button class="q" data-do="meal" data-id="${esc(id)}" data-p="${Math.min(3,p+.25)}" aria-label="Större portion">+</button></div></div>
+  <div>${rows}</div>${m.how?`<p>${esc(m.how)}</p>`:''}${m.g.length?`<div><p class="s">Gott till</p>${m.g.filter(g=>C.usable(S,S.meals[g])).map(g=>`<div class="li"><span class="g">${esc(S.meals[g].n)}</span><span class="n">${nf(C.calc(S,S.meals[g],1).kcal)}</span><button class="q" data-do="eat" data-id="${esc(g)}" data-p="1">Logga</button></div>`).join('')}</div>`:''}
+  <div class="row wrapf"><button data-do="eat" data-id="${esc(id)}" data-p="${p}">${m.t==='shake'?'Jag drack det':'Jag åt det'}</button>${any?`<button class="q" data-do="missing" data-id="${esc(id)}" data-p="${p}">Lägg saknat på listan</button>`:''}<button class="q" data-do="medit" data-id="${esc(id)}">Ändra</button>${X}</div>`);
+}
+const ingOpts=v=>Object.entries(S.ing).sort((a,b)=>a[1].n.localeCompare(b[1].n,'sv')).map(([k,i])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(i.n)} (${i.u})</option>`).join('');
+function mealForm(){
+  const f=form;open(`<h2 id="dt">${f.id?'Ändra rätt':'Ny rätt'}</h2><form data-form="meal"><label>Namn<input id="mn" name="n" value="${esc(f.n)}"></label><label>Typ<select id="mt" name="t">${Object.entries(C.TYPES).map(([k,n])=>`<option value="${k}" ${k===f.t?'selected':''}>${n}</option>`).join('')}</select></label>
+  <div><b>Ingredienser för en portion</b>${f.rows.map((r,i)=>`<div class="row" style="padding-top:8px"><select class="g" id="ri${i}" name="ri${i}" aria-label="Ingrediens ${i+1}">${ingOpts(r[0])}</select><input id="rq${i}" name="rq${i}" inputmode="decimal" style="width:84px" value="${esc(dec(r[1]))}" aria-label="Mängd ${i+1}"><button type="button" class="q" style="padding:0;width:44px;flex:none" data-do="rdel" data-i="${i}" aria-label="Ta bort ingrediens ${i+1}">×</button></div>`).join('')}<p style="padding-top:8px"><button type="button" class="q" data-do="radd">Lägg till ingrediens</button></p></div>
+  <label>Gör så här<textarea id="mh" name="how" rows="3">${esc(f.how)}</textarea></label><p class="s">Saknas en råvara? Lägg till den under Mat, Råvaror.</p><div class="row wrapf"><button>Spara rätt</button>${f.id?`<button type="button" class="t" data-do="mdel" data-id="${esc(f.id)}">Ta bort rätten</button>`:''}${X}</div></form>`);
+}
+const readMeal=()=>{const f=new FormData($('[data-form=meal]'));form.n=f.get('n');form.t=f.get('t');form.how=f.get('how');form.rows=form.rows.map((r,i)=>[f.get('ri'+i),f.get('rq'+i)])};
+function ingDlg(){open(`<h2 id="dt">Råvaror</h2><p class="s">Kryssa ur det du inte äter eller tål, så pausas alla rätter som innehåller det.</p><button data-do="iedit" data-id="">Ny råvara</button><div>${Object.entries(S.ing).sort((a,b)=>a[1].n.localeCompare(b[1].n,'sv')).map(([k,i])=>`<div class="li"><input type="checkbox" ${i.on?'checked':''} id="i${esc(k)}" data-ch="ion" data-id="${esc(k)}" aria-label="Äter ${esc(i.n)}"><button class="link" data-do="iedit" data-id="${esc(k)}"><h3>${esc(i.n)}</h3><span class="s">${dec(i.kcal)} kcal per ${i.u==='st'?'styck':'100 '+i.u}</span></button></div>`).join('')}</div>${X}`)}
+function ingForm(id){const i=S.ing[id]||{n:'',u:'g',kcal:'',p:'',pack:'',shelf:7,sec:'Skafferi'};
+  open(`<h2 id="dt">${id?'Ändra råvara':'Ny råvara'}</h2><p class="s">Värdena står på förpackningen. De inlagda är cirkavärden.</p><form data-form="ing" data-id="${esc(id)}"><label>Namn<input id="in" name="n" value="${esc(i.n)}"></label><div class="two"><label>Enhet<select id="iu" name="u">${['g','ml','st'].map(u=>`<option ${u===i.u?'selected':''}>${u}</option>`).join('')}</select></label><label>Avdelning<select id="is" name="sec">${C.SECTIONS.map(x=>`<option ${x===i.sec?'selected':''}>${x}</option>`).join('')}</select></label><label>Kcal per 100 g/ml, eller styck<input id="ik" name="kcal" inputmode="decimal" value="${dec(i.kcal)}"></label><label>Protein, gram<input id="ip" name="p" inputmode="decimal" value="${dec(i.p)}"></label><label>En förpackning innehåller<input id="ipk" name="pack" inputmode="decimal" value="${dec(i.pack)}"></label><label>Håller, dagar<input id="ish" name="shelf" inputmode="numeric" value="${i.shelf}"></label></div><div class="row"><button>Spara råvara</button>${X}</div></form>`)}
+
+const DO={
+  setup(){tab='mer';render();scrollTo(0,0)},tab(d){tab=d.v;render();scrollTo(0,0)},hunger(d){hunger=d.v;render()},close,
+  meal(d){mealDlg(d.id,+d.p)},
+  async eat(d){if(await act('eat',{meal:d.id,portion:+d.p},null)){close();tab='idag';render();scrollTo(0,0);const l=S.log[S.log.length-1];toast(nf(l.kcal)+' kcal loggat',()=>act('uneat',{id:l.id}))}},
+  uneat(d){act('uneat',{id:d.id},'Borttaget, varorna är tillbaka under Hemma')},
+  free(){open(`<h2 id="dt">Annat jag ätit</h2><form data-form="free"><label>Vad var det?<input id="fn" name="n" placeholder="Till exempel pizza"></label><div class="two"><label>Kalorier<input id="fk" name="kcal" inputmode="numeric"></label><label>Protein i gram, om du vet<input id="fp" name="p" inputmode="numeric"></label></div><div class="row"><button>Logga</button>${X}</div></form>`)},
+  async missing(d){const c=C.calc(S,S.meals[d.id],+d.p),day=C.dayOf(now()),items=Object.entries(c.items).map(([g,q])=>({ing:g,q:q-C.stock(S.pantry,g,day),prio:1})).filter(x=>x.q>.05&&!S.list.some(l=>!l.done&&l.ing===x.ing));if(!items.length)return toast('Allt som saknas står redan på listan');if(await act('listAddMany',{items})){close();toast('Tillagt på inköpslistan')}},
+  toss(d){act('pantryRemove',{id:d.id},'Borttaget från Hemma')},
+  freeze(d){const b=S.pantry.find(x=>x.id===d.id);act('pantrySet',{id:d.id,q:b.q,bb:C.addDays(C.dayOf(now()),90)},'Infryst, håller i ungefär tre månader');close()},
+  qty(d){act('listQty',{id:d.id,d:+d.d})},ldel(d){act('listRemove',{id:d.id})},lclear(){act('listClear')},
+  add1(d){act('listAdd',{ing:d.id,q:+d.q,prio:+d.p})},
+  addall(){const items=C.needs(S,now()).filter(x=>!x.late);items.length?act('listAddMany',{items},items.length+' varor tillagda'):toast('Resten är färskvaror som är bäst att köpa senare')},
+  padd(){const f=Object.entries(S.ing).sort((a,b)=>a[1].n.localeCompare(b[1].n,'sv'))[0];open(`<h2 id="dt">Lägg till hemma</h2><form data-form="padd"><label>Vara<select id="pi" name="ing">${ingOpts(f[0])}</select></label><div class="two"><label><span>Mängd i <span id="pu">${f[1].u}</span></span><input id="pq" name="q" inputmode="decimal" value="${dec(f[1].pack)}"></label><label>Bäst före<input id="pb" name="bb" type="date" value="${C.addDays(C.dayOf(now()),f[1].shelf)}"></label></div><div class="row"><button>Lägg till</button>${X}</div></form>`);
+    $('#pi').onchange=e=>{const i=S.ing[e.target.value];$('#pu').textContent=i.u;$('#pq').value=dec(i.pack);$('#pb').value=C.addDays(C.dayOf(now()),i.shelf)}},
+  batch(d){const b=S.pantry.find(x=>x.id===d.id),i=S.ing[b.ing];open(`<h2 id="dt">${esc(i.n)}</h2><p class="s">Köpt ${esc(b.bought)}</p><form data-form="batch" data-id="${esc(b.id)}"><div class="two"><label>Kvar, ${i.u}<input id="bq" name="q" inputmode="decimal" value="${dec(b.q)}"></label><label>Bäst före<input id="bb" name="bb" type="date" value="${esc(b.bb)}"></label></div><div class="row wrapf"><button>Spara</button><button type="button" class="q" data-do="freeze" data-id="${esc(b.id)}">Frys in</button><button type="button" class="q" data-do="gone" data-id="${esc(b.id)}">Slut eller slängd</button>${X}</div></form>`)},
+  gone(d){act('pantryRemove',{id:d.id},'Borttaget från Hemma');close()},
+  fav(d){act('mealFlag',{id:d.id,key:'fav',val:!S.meals[d.id].fav})},
+  mnew(){form={id:'',n:'',t:'mat',how:'',rows:[['ris',90],['kyckling',180]]};mealForm()},
+  medit(d){const m=S.meals[d.id];form={id:d.id,n:m.n,t:m.t,how:m.how,rows:Object.entries(m.items)};mealForm()},
+  radd(){readMeal();form.rows.push(['mjolk',100]);mealForm()},rdel(d){readMeal();form.rows.splice(+d.i,1);mealForm()},
+  mdel(d){const m=S.meals[d.id];act('mealRemove',{id:d.id},'Rätten är borttagen',()=>act('mealSave',{...m}));close()},
+  ings:ingDlg,iedit(d){ingForm(d.id)},
+  goal(d){act('settings',{goal:+d.v},'Målet är nu '+nf(+d.v)+' kcal')},unweigh(d){act('unweigh',{day:d.id})},
+  async copy(){const t=JSON.stringify(S);try{await navigator.clipboard.writeText(t);toast('Kopierat')}catch(e){open(`<h2 id="dt">Kopiera texten</h2><textarea id="cp1" rows="8" readonly>${esc(t)}</textarea>${X}`);$('#cp1').select()}},
+  paste(){open(`<h2 id="dt">Klistra in data</h2><p>Det här ersätter allt som finns i appen nu.</p><form data-form="paste"><textarea id="pt" name="d" rows="6" aria-label="Data"></textarea><div class="row"><button>Ersätt</button>${X}</div></form>`)},
+  reset(){open(`<h2 id="dt">Börja om?</h2><p>Loggen, listan, vikten, det som finns hemma och dina egna rätter tas bort. Ditt kalorimål behålls. Det går inte att ångra.</p><div class="row"><button data-do="resetok">Ta bort allt</button>${X}</div>`)},
+  async resetok(){if(await act('reset',{})){close();tab='mat';render();scrollTo(0,0);toast('Klart. Börja med att kryssa i det du brukar äta.')}}
+};
+const FORM={
+  free:async f=>{if(await act('eatFree',f)){close();toast('Loggat')}},
+  ladd:async f=>{if(await act('listAdd',{n:f.n}))$('#ladd').focus()},
+  padd:async f=>{if(await act('pantryAdd',f)){close();toast('Tillagt hemma')}},
+  batch:async(f,d)=>{if(await act('pantrySet',{...f,id:d.id}))close()},
+  weigh:f=>act('weigh',f,'Vikten är sparad'),goal:f=>act('settings',f,'Målet är sparat'),
+  calc:async f=>{if(await act('settings',{...f,recalc:1}))toast('Nytt mål: '+nf(S.settings.goal)+' kcal')},
+  ha:f=>act('settings',{...f,tider:f.tider.split(',').map(x=>x.trim().replace('.',':').replace(/^(\d):/,'0$1:')),autolista:!!f.autolista},'Sparat'),
+  meal:async()=>{readMeal();const items={};for(const[g,q]of form.rows)items[g]=(items[g]||0)+parseFloat(String(q).replace(',','.'));if(await act('mealSave',{id:form.id,n:form.n,t:form.t,how:form.how,items})){close();toast('Rätten är sparad')}},
+  ing:async(f,d)=>{if(await act('ingSave',{...f,id:d.id})){ingDlg();toast('Råvaran är sparad')}},
+  paste:async f=>{let data;try{data=JSON.parse(f.d)}catch(e){return toast('Texten är inte fullständig. Kopiera igen.')}if(await act('import',{data})){close();toast('Data är inläst')}}
+};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-do]');if(b)DO[b.dataset.do](b.dataset);else if(e.target.id==='dlg')close()});
+document.addEventListener('change',e=>{const d=e.target.dataset,v=e.target.checked;if(d.ch==='buy')act(v?'buy':'unbuy',{id:d.id},v?'Köpt, finns nu under Hemma':null);if(d.ch==='mon')act('mealFlag',{id:d.id,key:'on',val:v});if(d.ch==='ion')act('ingFlag',{id:d.id,val:v})});
+document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;FORM[f.dataset.form](Object.fromEntries(new FormData(f)),f.dataset)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S&&!$('#dlg').open)DEMO?render():pull()});
+self.claude?.hot?.snapshot?.(()=>({tab,hunger}));
+const start=d=>{if(V[d?.tab])tab=d.tab;if(d?.hunger)hunger=d.hunger;boot()};
+self.claude?.hot?.ready?self.claude.hot.ready(start):start({});
+}
+</script>
+</body>
+</html>
