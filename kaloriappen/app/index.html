@@ -10,8 +10,8 @@
 :root{color-scheme:light dark;--sun:light-dark(#ffd23f,#3a2118);--sunink:light-dark(#2b1710,#ffe9b0);--bg:light-dark(#fff,#1c100b);--ink:light-dark(#2b1710,#fbeedd);--soft:light-dark(#6d5248,#cbb1a0);--line:light-dark(#e9ddd3,#432b21);--card:light-dark(#fff6d9,#2b1912);--red:light-dark(#c81e48,#ff7391);--btn:light-dark(#2b1710,#ffd23f);--btnink:light-dark(#fff,#2b1710);--glass:light-dark(#fff8,#fff1)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Familjen Grotesk","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+html,body{height:100%;overflow:hidden}
+body{margin:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.5 "Familjen Grotesk","Segoe UI",system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3,p{margin:0}h1{font-size:clamp(44px,13vw,76px);line-height:1;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 h2{font-size:23px;line-height:1.2;font-weight:700}h3{font-size:18px;line-height:1.25;font-weight:600}
 .s{color:var(--soft);font-size:14.5px}.r{color:var(--red);font-weight:600}
@@ -25,7 +25,7 @@ input[type=checkbox]{width:24px;height:24px;min-height:0;accent-color:var(--red)
 label{display:grid;gap:4px;font-size:14.5px;font-weight:500}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .wrap{max-width:760px;margin:auto;padding:0 18px}
-main{padding-bottom:110px}section{padding:26px 0 0}
+#sc{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}main.wrap{padding-bottom:36px}section{padding:26px 0 0}
 .row{display:flex;gap:10px;align-items:center}.row>.g{flex:1}.wrapf{flex-wrap:wrap}
 .li{display:flex;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}.li>.g{flex:1}
 .li button,form.row button{flex:none;white-space:nowrap}.li .link{flex:1;white-space:normal}
@@ -40,12 +40,12 @@ main{padding-bottom:110px}section{padding:26px 0 0}
 #hero p{font-size:17px;margin-top:8px}#hero svg{width:100%;max-width:240px;justify-self:end;display:block;overflow:visible}
 #hero .head{grid-column:1/-1}.demo{font-size:13.5px;padding-bottom:10px}
 .demo button{min-height:32px;padding:2px 6px;color:inherit}
-nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);z-index:5;padding-bottom:env(safe-area-inset-bottom,0)}
+nav{flex:none;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0)}
 nav div{display:grid;grid-template-columns:repeat(5,1fr);max-width:760px;margin:auto}
 nav button{background:none;color:var(--soft);border-radius:0;padding:6px 2px 8px;min-height:60px;font-size:13.5px;font-weight:500;display:grid;justify-items:center;gap:2px}
 nav button[aria-current]{color:var(--red);font-weight:700}nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 </style>
-<div id="hero"></div>
+<div id="sc"><div id="hero"></div>
 <style>
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--card);border-radius:14px;padding:4px;margin:10px 0 14px}
 .seg button{background:none;color:var(--ink);padding:8px 4px}.seg button[aria-pressed=true]{background:var(--btn);color:var(--btnink)}
@@ -63,7 +63,7 @@ dialog::backdrop{background:#160b07a6}dialog .in{padding:22px 18px 26px;display:
 .step{display:flex;align-items:center;gap:4px}.step button{padding:0;width:44px;font-size:20px}.step b{min-width:62px;text-align:center}
 form{display:grid;gap:14px}
 </style>
-<main class="wrap" id="main"></main>
+<main class="wrap" id="main"></main></div>
 <dialog id="dlg" aria-labelledby="dt"><div class="in" id="dlgin"></div></dialog>
 <div id="toast" role="status" hidden></div>
 <nav aria-label="Vyer"><div id="nav"></div></nav>
@@ -180,11 +180,11 @@ mer(){
 const head=(h,p)=>{$('#hero').innerHTML=`<div class="wrap" style="padding-top:24px;padding-bottom:22px"><h1 style="font-size:36px">${h}</h1>${p?`<p>${p}</p>`:''}</div>`;return ''};
 const ICON={idag:'M6 4h12l-2 16H8zM7 10h10',lista:'M4 5h2l2 10h10l2-7H7M10 19h.1M16 19h.1',hemma:'M4 11l8-7 8 7v9H4zM10 20v-6h4v6',mat:'M7 3v7M4 3v4a3 3 0 006 0V3M7 10v11M17 3c-3 2-3 8 0 9zM17 12v9',mer:'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4'};
 function render(){
-  const y=scrollY;$('#main').innerHTML=V[tab]();
+  const y=$('#sc').scrollTop;$('#main').innerHTML=V[tab]();
   if(DEMO&&tab==='idag')$('#hero').insertAdjacentHTML('beforeend','<div class="wrap demo">Demo med exempeldata. Sparas bara i den här webbläsaren. <button class="t" data-do="reset">Töm och börja själv</button></div>');
   const n=S.list.filter(l=>!l.done).length;
   $('#nav').innerHTML=[['idag','I dag'],['lista','Lista'+(n?' ('+n+')':'')],['hemma','Hemma'],['mat','Mat'],['mer','Mål']].map(([k,l])=>`<button data-do="tab" data-v="${k}" ${tab===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>${l}</button>`).join('');
-  scrollTo(0,y);
+  $('#sc').scrollTop=y;
 }
 function open(h){const d=$('#dlg');$('#dlgin').innerHTML=h;if(!d.open)d.showModal();d.scrollTop=0}
 const close=()=>{$('#dlg').close()};
@@ -224,9 +224,9 @@ function logForm(x,p){
   if(p)$('#fa').oninput=e=>{const q=parseFloat(e.target.value.replace(',','.'));if(q>0){$('#fk').value=Math.round(p.kcal*q/100);$('#fp').value=Math.round(p.p*q/100)}};
 }
 const DO={
-  setup(){tab='mer';render();scrollTo(0,0)},tab(d){tab=d.v;render();scrollTo(0,0)},hunger(d){hunger=d.v;render()},close,
+  setup(){tab='mer';render();$('#sc').scrollTop=0},tab(d){tab=d.v;render();$('#sc').scrollTop=0},hunger(d){hunger=d.v;render()},close,
   meal(d){mealDlg(d.id,+d.p)},
-  async eat(d){if(await act('eat',{meal:d.id,portion:+d.p},null)){close();tab='idag';render();scrollTo(0,0);const l=S.log[S.log.length-1];toast(nf(l.kcal)+' kcal loggat',()=>act('uneat',{id:l.id}))}},
+  async eat(d){if(await act('eat',{meal:d.id,portion:+d.p},null)){close();tab='idag';render();$('#sc').scrollTop=0;const l=S.log[S.log.length-1];toast(nf(l.kcal)+' kcal loggat',()=>act('uneat',{id:l.id}))}},
   uneat(d){act('uneat',{id:d.id},'Borttaget, varorna är tillbaka under Hemma')},
   free(){const r=C.recent(S);ask++;open(`<h2 id="dt">Vad har du ätit eller druckit?</h2><form data-form="find"><input id="fq" name="q" placeholder="Till exempel drickkvarg" aria-label="Sök mat eller dryck" autocomplete="off"><div class="row wrapf"><button>Sök</button><button type="button" class="q" data-do="ai">Fråga AI</button><button type="button" class="q" data-do="manual">Skriv själv</button></div></form><div id="res" aria-live="polite">${r.length?'<p class="s">Loggat tidigare</p>'+r.map(x=>hit(x.n,nf(x.kcal)+' kcal','again',x)).join(''):'<p class="s">Sök efter varan, eller beskriv en hel måltid för AI:n, till exempel ”kebabrulle och en burk cola”.</p>'}</div>${X}`)},
   manual(){logForm({n:$('#fq')?.value||'',kcal:'',p:'',note:''})},
@@ -253,7 +253,7 @@ const DO={
   async copy(){const t=JSON.stringify(S);try{await navigator.clipboard.writeText(t);toast('Kopierat')}catch(e){open(`<h2 id="dt">Kopiera texten</h2><textarea id="cp1" rows="8" readonly>${esc(t)}</textarea>${X}`);$('#cp1').select()}},
   paste(){open(`<h2 id="dt">Klistra in data</h2><p>Det här ersätter allt som finns i appen nu.</p><form data-form="paste"><textarea id="pt" name="d" rows="6" aria-label="Data"></textarea><div class="row"><button>Ersätt</button>${X}</div></form>`)},
   reset(){open(`<h2 id="dt">Börja om?</h2><p>Loggen, listan, vikten, det som finns hemma och dina egna rätter tas bort. Ditt kalorimål behålls. Det går inte att ångra.</p><div class="row"><button data-do="resetok">Ta bort allt</button>${X}</div>`)},
-  async resetok(){if(await act('reset',{})){close();tab='mat';render();scrollTo(0,0);toast('Klart. Börja med att kryssa i det du brukar äta.')}}
+  async resetok(){if(await act('reset',{})){close();tab='mat';render();$('#sc').scrollTop=0;toast('Klart. Börja med att kryssa i det du brukar äta.')}}
 };
 const FORM={
   find:async f=>{const r=await look('search',f.q,'Söker …');if(!r)return;hits=r;$('#res').innerHTML=r.length?r.map((x,i)=>hit(x.n,`${x.kcal} kcal per 100 ${x.u}`+(x.guess?'':`, ${nf(x.kcal*x.amount/100)} kcal för ${x.amount} ${x.u}`),'pick',{i})).join(''):'<p>Ingen träff. Prova ett kortare ord, eller fråga AI.</p>'},

@@ -1,5 +1,9 @@
 # Ändringar
 
+## 1.1.1
+
+- Rättat: menyn täckte det sista på varje sida
+
 ## 1.1.0
 
 - Sök mat och dryck i Open Food Facts, med namn eller streckkodsnummer
