@@ -41,6 +41,20 @@ Söktexten skickas till Open Food Facts, och AI-frågor till den AI-tjänst du h
 
 Värdena kommer när telefonen skickar dem, inte direkt. Efter fem dagar vet appen vad som är vanligt för dig. Rör du dig då minst 100 kcal mer höjs målet med halva skillnaden, högst 500 kcal. Hårda pass och extra rörelse räknas inte dubbelt.
 
+Slå även på sömnlängd i samma lista för att se sömn och aptit. Jämförelsen visas när det finns minst tio nätter med matlogg, varav några korta.
+
+## Högtalaren svarar
+
+Slå på det under Mål > Extra och välj en högtalare. Fråga sedan Assist på svenska:
+
+- hur många kalorier har jag kvar
+- hur många kalorier har jag ätit
+- hur mycket protein har jag ätit
+- vad ska jag äta, eller vad ska jag äta före träningen
+- vad ska jag dricka
+
+Assist kan först svara kort, och sedan läses svaret upp. Använder du en AI som röstassistent behöver den hantera kommandon lokalt först.
+
 ## Panelkort
 
 Slå på kortet under Mål > Extra och ladda om Home Assistant. Välj sedan Lägg till kort på din panel och sök på Kaloriappen, eller skriv:

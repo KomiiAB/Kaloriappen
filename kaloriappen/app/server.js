@@ -5,7 +5,7 @@ const DATA = process.env.DATA_DIR || '/data', FILE = path.join(DATA, 'state.json
 const TOKEN = process.env.SUPERVISOR_TOKEN || '', HA = process.env.HA_URL || 'http://supervisor/core/api';
 const PORT = +(process.env.PORT || 8099), INGRESS = '172.30.32.2';
 
-let state = load(), ha = { ok: false, msg: 'Har inte kontaktat Home Assistant än.', todos: [], notifies: [], ais: [], zones: [], persons: [], rost: null, sens: [], valda: {}, lampor: [], kort: null };
+let state = load(), ha = { ok: false, msg: 'Har inte kontaktat Home Assistant än.', todos: [], notifies: [], ais: [], zones: [], persons: [], rost: null, sens: [], valda: {}, lampor: [], kort: null, tal: [], tts: [] };
 let slug = '';
 function load() {
   for (const f of [FILE, FILE + '.bak']) {
@@ -35,8 +35,10 @@ async function discover() {
   ha.zones = st.filter(e => e.entity_id.startsWith('zone.') && e.entity_id !== 'zone.home').map(e => ({ id: e.entity_id, n: e.attributes.friendly_name || e.entity_id }));
   ha.persons = st.filter(e => e.entity_id.startsWith('person.')).map(e => ({ id: e.entity_id, n: e.attributes.friendly_name || e.entity_id }));
   const unit = e => String(e.attributes.unit_of_measurement || '').toLowerCase();
-  ha.sens = st.filter(e => e.entity_id.startsWith('sensor.') && !e.entity_id.startsWith('sensor.kaloriappen_') && (/^(kcal|cal|kj|kilocalor|min|step|steg)/.test(unit(e)) || /energy|energi|steps|steg|exercise|traning/.test(e.entity_id)) && !/^(k|m|g)?wh?$/.test(unit(e))).map(e => ({ id: e.entity_id, n: e.attributes.friendly_name || e.entity_id, u: e.attributes.unit_of_measurement || '' }));
+  ha.sens = st.filter(e => e.entity_id.startsWith('sensor.') && !e.entity_id.startsWith('sensor.kaloriappen_') && (/^(kcal|cal|kj|kilocalor|min|h$|step|steg)/.test(unit(e)) || /sleep|somn|energy|energi|steps|steg|exercise|traning/.test(e.entity_id)) && !/^(k|m|g)?wh?$/.test(unit(e))).map(e => ({ id: e.entity_id, n: e.attributes.friendly_name || e.entity_id, u: e.attributes.unit_of_measurement || '' }));
   ha.lampor = st.filter(e => e.entity_id.startsWith('light.') && (e.attributes.supported_color_modes || []).some(m => /^(hs|rgb|rgbw|rgbww|xy)$/.test(m))).map(e => ({ id: e.entity_id, n: e.attributes.friendly_name || e.entity_id }));
+  ha.tal = st.filter(e => /^(assist_satellite|media_player)\./.test(e.entity_id)).map(e => ({ id: e.entity_id, n: (e.attributes.friendly_name || e.entity_id) + (e.entity_id.startsWith('assist') ? ', röstassistent' : '') }));
+  ha.tts = st.filter(e => e.entity_id.startsWith('tts.')).map(e => ({ id: e.entity_id, n: e.attributes.friendly_name || e.entity_id }));
   watch(st); await lamp(st).catch(e => console.error('Lampan:', e.message));
   await shop(st).catch(e => console.error('Affärsnotis:', e.message));
   const n = sv.find(d => d.domain === 'notify');
@@ -98,23 +100,28 @@ async function sync() {
 }
 
 /* Apple Hälsa via Home Assistant-appen. Värdena är dagens summor sedan midnatt. */
-const GUESS = { a: /active_energy|aktiv_energi/, r: /resting_energy|basal_energy|viloenergi|vilande_energi/, m: /exercise_time|exercise_minutes|traningsminuter|traningstid/, s: /health_steps|(^|_)steps$|(^|_)steg$/ };
+const GUESS = { a: /active_energy|aktiv_energi/, r: /resting_energy|basal_energy|viloenergi|vilande_energi/, m: /exercise_time|exercise_minutes|traningsminuter|traningstid/, s: /health_steps|(^|_)steps$|(^|_)steg$/, z: /sleep_duration|somnlangd|somnens_langd|somntid/ };
 function watch(st) {
   const o = state.settings.sens, now = new Date(), out = {}; ha.valda = {};
   for (const k in GUESS) {
     const id = o[k] === 'av' ? '' : o[k] || (ha.sens.find(x => GUESS[k].test(x.id)) || {}).id; if (!id) continue; ha.valda[k] = id;
     const e = st.find(x => x.entity_id === id), v = e && parseFloat(e.state); if (!e || !isFinite(v)) continue;
     const when = [e.last_changed, e.last_updated, e.last_reported].filter(Boolean).sort().pop(); if (when && Core.iso(new Date(when)) !== Core.iso(now)) continue;
+    if (k === 'z') {
+      const u = e.attributes.unit_of_measurement || '', z = Math.round(/^h/i.test(u) ? v * 60 : /^s/i.test(u) ? v / 60 : v), y = state.act[Core.addDays(Core.iso(now), -1)];
+      /* Samma värde som i går betyder att ingen ny natt har kommit in */
+      if (z > 60 && Core.iso(new Date(e.last_changed || now)) === Core.iso(now) && !(y && y.z === z)) out.z = z; continue;
+    }
     out[k] = /^kj/i.test(e.attributes.unit_of_measurement || '') ? v / 4.184 : v;
   }
-  if (out.a == null) return; const x = state.act[Core.iso(now)] || {};
-  if (['a', 'r', 'm', 's'].some(k => out[k] != null && Math.round(out[k]) > (x[k] ?? -1))) { state = Core.act(state, 'activity', out, now); save(); }
+  if (out.a == null && out.z == null) return; const x = state.act[Core.iso(now)] || {};
+  if (['a', 'r', 'm', 's'].some(k => out[k] != null && Math.round(out[k]) > (x[k] ?? -1)) || (out.z != null && out.z !== x.z)) { state = Core.act(state, 'activity', out, now); save(); }
 }
 
 /* Lampan får en varm färg när man ligger efter, och återställs när man kommit ikapp */
 const AMBER = [255, 140, 20];
 async function lamp(st) {
-  const o = state.settings, now = new Date(), h = now.getHours(), cur = state.lamp && st.find(e => e.entity_id === state.lamp.id), late = o.lampapa && o.lampa && h >= 8 && h < 22 && Core.behind(state, now) >= o.lampgrans;
+  const o = state.settings, now = new Date(), h = now.getHours(), cur = state.lamp && st.find(e => e.entity_id === state.lamp.id), late = o.lampapa && o.lampa && h >= 8 && h < 22 && !Core.paused(state, Core.dayOf(now)) && Core.behind(state, now) >= o.lampgrans;
   const svc = (s, d) => api('POST', '/services/' + s, d);
   if (state.lamp && (!late || state.lamp.id !== o.lampa)) {
     const hs = cur && cur.attributes.hs_color, mine = cur && cur.state === 'on' && hs && Math.abs(hs[0] - 31) < 15 && hs[1] > 60, was = state.lamp; state.lamp = null; save();
@@ -150,6 +157,15 @@ async function reminders() {
     state = Core.act(state, 'listAddMany', { items: Core.needs(state, now).filter(x => x.prio < 3 && !x.late) }, now); save(); kick();
   }
   if (hm === '09:00' && !sent.has('tick' + key)) { sent.add('tick' + key); act('tick'); }
+  if (Core.paused(state, Core.dayOf(now))) return;
+  if (state.settings.notify) {
+    const o = state.settings, at = k => !sent.has(k + key) && sent.add(k + key), d = Core.dayOf(now), P = Core.passTime(state, d), plus = (x, m) => Core.toT(Core.toH(x) + m / 60), log = x => [{ action: 'KALORI_LOGGA|' + x.id + '|' + x.portion, title: 'Logga, ' + x.kcal + ' kcal' }];
+    if (P && o.passnotis && (hm === plus(P, -90) || hm === plus(P, o.passlangd + 30))) {
+      const f = Core.passFood(state, now), pre = hm === plus(P, -90), x = f && (pre ? f.pre : f.post), nyss = state.log.some(l => now - l.ts < (pre ? 72e5 : 24e5));
+      if (x && !nyss && at('pass')) await notify(pre ? 'Snart träning' : 'Efter passet', (pre ? 'Ät något före kl. ' + P + ': ' : 'Fyll på med protein: ') + x.meal.n + ', ' + x.kcal + ' kcal.', log(x), 'kaloriappen-pass');
+    }
+    if (o.matsack && o.packtid === hm && at('pack')) { const p = Core.packFor(state, now); if (p && !p.packed) { const miss = [...new Set(p.rows.flatMap(r => (r.missing || []).map(m => state.ing[m.ing].n.toLowerCase())))]; await notify(p.day === d ? 'Matsäck i dag' : 'Matsäck till i morgon', p.rows.map(r => r.n).join('\n') + '\nTotalt ' + p.sum + ' kcal.' + (miss.length ? ' Saknas: ' + miss.join(', ') + '.' : ''), [{ action: 'KALORI_PACKAT|' + p.day, title: 'Packat' }], 'kaloriappen-matsack'); } }
+  }
   const o = state.settings, once = k => !sent.has(k + key) && sent.add(k + key), day = Core.dayOf(now);
   if (o.notify && o.kreatin && o.kreatintid === hm && !state.krea[day] && once('krea')) await notify('Kreatin', 'Du har inte bockat av dagens kreatin.', [{ action: 'KALORI_KREATIN', title: 'Jag har tagit det' }], 'kaloriappen-kreatin');
   if (o.notify && o.vatten && o.vattentider.includes(hm) && once('vatten')) { const w = state.water[day] || 0, want = o.vattenmal * Math.min(1, Math.max(0, (now.getHours() - 7) / 14)); if (want - w >= 300) await notify('Dags att dricka', 'Du har druckit ' + Core.fmtQty(w, 'ml') + ' av ' + Core.fmtQty(o.vattenmal, 'ml') + '.', [{ action: 'KALORI_VATTEN|500', title: 'Jag drack 5 dl' }], 'kaloriappen-vatten'); }
@@ -172,7 +188,7 @@ async function run() {
   busy = false;
   if (again) { again = false; kick(); }
 }
-setInterval(() => { if (ws && wsRost !== state.settings.rost) { const x = ws; ws = null; x.close(); listen(); } }, 3000);
+setInterval(() => { if (ws && wsRost !== voice()) { const x = ws; ws = null; x.close(); listen(); } }, 3000);
 const kick = () => { clearTimeout(timer); timer = setTimeout(run, 800); };
 
 /* ---------- Sök och AI ---------- */
@@ -254,6 +270,36 @@ async function shake(wish) {
   return { n: String(d.namn || 'Ny shake').slice(0, 60), t: 'shake', items, how: String(d.instruktion || '').slice(0, 500), note: 'Förslag från AI av det du har hemma. Kalorierna räknas från dina råvaror.' };
 }
 
+/* Recept på det som finns hemma */
+async function cook(wish) {
+  const day = Core.dayOf(new Date()), home = Object.keys(state.ing).filter(id => state.ing[id].on && Core.stock(state.pantry, id, day) > 0).map(id => id + ' = ' + state.ing[id].n + ', ' + Core.fmtQty(Core.stock(state.pantry, id, day), state.ing[id].u));
+  if (home.length < 3) throw new Friendly('Lägg in minst tre varor under Hemma först, så vet AI:n vad som finns.');
+  const old = Core.expiring(state, new Date(), 3).filter(x => x.left >= 0).map(x => x.n);
+  const d = await generate('Föreslå en god och enkel maträtt för en person som vill gå upp i vikt, 700 till 1100 kcal, av det som finns hemma. Använd bara råvarorna nedan plus vatten, salt och vanliga kryddor, och aldrig mer än det som finns. Smakerna ska passa ihop.' + (old.length ? ' Använd gärna det som snart går ut: ' + [...new Set(old)].join(', ') + '.' : '') + ' Kött, fågel, fisk och ägg ska tillagas helt, och färs och fågel ska nå 72 grader. Önskemål: ' + (String(wish || '').slice(0, 200) || 'inget') + '.' + RULE + '\n---\n' + home.join('\n') + '\n---', { namn: fld('Kort namn på rätten', txt), ingredienser: fld('id och mängd för en portion i råvarans enhet, i formen id=mängd, åtskilda med komma', txt), instruktion: fld('Hur man lagar rätten, i korta steg', { text: { multiline: true } }) });
+  const items = {}; for (const m of String(d.ingredienser || '').matchAll(/([a-zåäö0-9_]+)\s*[=:]\s*(\d+(?:[.,]\d+)?)/gi)) if (Object.hasOwn(state.ing, m[1])) { const q = Math.min(+m[2].replace(',', '.'), Core.stock(state.pantry, m[1], day)); if (q > 0) items[m[1]] = q; }
+  if (Object.keys(items).length < 2) throw new Friendly('AI:n gav inget användbart recept. Försök igen.');
+  return { n: String(d.namn || 'Ny rätt').slice(0, 60), t: 'mat', items, how: String(d.instruktion || '').slice(0, 1500), note: 'Förslag från AI av det du har hemma. Kalorierna räknas från dina råvaror. Se till att kött, fågel och fisk är genomstekt.' };
+}
+
+/* ---------- Högtalare ---------- */
+async function speak(message, sat) {
+  const o = state.settings, to = /^assist_satellite\./.test(sat || '') ? sat : o.hogtal; if (!to) throw new Friendly('Välj en högtalare först.');
+  if (to.startsWith('assist_satellite.')) return api('POST', '/services/assist_satellite/announce', { entity_id: to, message }, 60000);
+  const tts = o.tts || (ha.tts[0] || {}).id; if (!tts) throw new Friendly('Home Assistant har ingen talsyntes än. Lägg till en, till exempel Piper eller Google Translate.');
+  return api('POST', '/services/tts/speak', { entity_id: tts, media_player_entity_id: to, message }, 60000);
+}
+function answer(q) {
+  const now = new Date(), t = Core.today(state, now), a = Core.ascii(q), pick = l => l.find(x => !x.missing.length) || l[0], say = x => x ? x.meal.n + ', ' + x.kcal + ' kalorier.' + (x.missing.length ? ' Du saknar ' + x.missing.map(m => state.ing[m.ing].n.toLowerCase()).join(', ') + '.' : '') : 'Jag har inget förslag just nu.';
+  if (/protein/.test(a)) return 'Du har ätit ' + t.p + ' gram protein av ' + Core.proteinGoal(state.settings) + '.';
+  if (/fore tran|efter tran/.test(a)) { const f = Core.passFood(state, now), x = f && (/fore/.test(a) ? f.pre : f.post); return x ? say(x) : 'Jag har inget förslag för passet just nu.'; }
+  if (/dricka/.test(a)) return say(pick(Core.suggest(state, now, 'inte').list));
+  if (/ska jag ata/.test(a)) { const l = Core.suggest(state, now, 'hungrig').list; return say(l[0] && l[0].planned ? l[0] : pick(l)); }
+  if (/atit/.test(a)) return 'Du har ätit ' + t.eaten + ' kalorier av ' + t.goal + '.';
+  return t.rem > 0 ? 'Du har ' + t.rem + ' kalorier kvar i dag.' : 'Du har nått målet, och ligger ' + -t.rem + ' kalorier över.';
+}
+async function asked(q, sat) { const m = answer(q); await new Promise(r => setTimeout(r, sat ? 1800 : 0)); await speak(m, sat).catch(async e => { console.error('Högtalaren:', e.message); await notify('Kaloriappen', m, [], 'kaloriappen-svar'); }); }
+const talkTest = async () => { await speak(answer('hur många kalorier har jag kvar')); return true; };
+
 /* ---------- Notiser, notisknappar och röst ---------- */
 async function notify(title, message, actions = [], tag = 'kaloriappen') {
   if (state.settings.notify) return api('POST', '/services/' + state.settings.notify.replace('.', '/'), { title, message, data: { tag, actions, ...(slug ? { url: '/' + slug, clickAction: '/' + slug } : {}) } });
@@ -265,11 +311,12 @@ async function onAction(id) {
   const [cmd, x, y] = String(id || '').split('|');
   if (cmd === 'KALORI_LOGGA' && state.meals[x]) { act('eat', { meal: x, portion: +y || 1 }); const l = state.log[state.log.length - 1]; await notify('Loggat', l.n + ', ' + l.kcal + ' kcal.', undo()); }
   if (cmd === 'KALORI_ANGRA' && state.log.some(l => l.id === x)) { act('uneat', { id: x }); await notify('Ångrat', 'Loggningen är borttagen.'); }
+  if (cmd === 'KALORI_PACKAT') act('pack', { day: x });
   if (cmd === 'KALORI_KREATIN') act('krea', { val: true });
   if (cmd === 'KALORI_VATTEN') act('water', { ml: Math.min(1500, Math.max(0, +x || 500)) });
   if (cmd === 'KALORI_SEN') { snooze = Date.now() + 36e5; }
 }
-async function said(text) {
+async function said(text, sat) {
   text = String(text || '').trim().slice(0, 300); if (!text) return;
   const m = Core.findMeal(state, text), old = !m && Core.recent(state, 50).find(x => Core.ascii(x.n) === Core.ascii(text)); let how = '';
   try {
@@ -278,6 +325,7 @@ async function said(text) {
     else if (ha.ais.length) { const r = await ask(text); act('eatFree', r); how = ' Uppskattat av AI. ' + r.note; }
     else { const r = (await search(text)).find(x => !x.guess); if (!r) throw new Friendly('Hittade inte ”' + text + '”. Logga det i appen.'); const k = r.amount / 100; act('eatFree', { n: r.n, kcal: r.kcal * k, p: r.p * k, k: r.k * k, f: r.f * k }); how = ' Räknat på ' + r.amount + ' ' + r.u + '.'; }
     const l = state.log[state.log.length - 1]; await notify('Loggat', l.n + ', ' + l.kcal + ' kcal.' + how, undo());
+    if (sat && state.settings.hogtalare) setTimeout(() => speak('Loggat ' + l.n + ', ' + l.kcal + ' kalorier.', sat).catch(e => console.error('Högtalaren:', e.message)), 1800);
   } catch (e) { console.error('Röstloggning:', e.message); await notify('Inte loggat', e instanceof Friendly ? e.message : 'Något gick fel. Logga det i appen.').catch(() => {}); }
 }
 const waiting = new Map(); let msgId = 100;
@@ -299,25 +347,29 @@ async function card() {
 let cardClean = false;
 async function self() { try { const r = await fetch((process.env.SUP_URL || 'http://supervisor') + '/addons/self/info', { headers: { Authorization: 'Bearer ' + TOKEN }, signal: AbortSignal.timeout(8000) }); slug = (await r.json()).data.slug || ''; } catch (e) { /* länken i notisen utgår */ } }
 
+const voice = () => (state.settings.rost ? 'r' : '') + (state.settings.hogtalare ? 'h' : '');
 let ws = null, wsRost = null, wsWait = 5000;
 function listen() {
   if (!TOKEN) return;
   if (!globalThis.WebSocket) { console.error('Node saknar WebSocket, så notisknappar och röst är av.'); return; }
-  const mine = ws = new WebSocket(process.env.HA_WS || 'ws://supervisor/core/websocket'), tell = o => mine.send(JSON.stringify(o)); wsRost = state.settings.rost;
+  const mine = ws = new WebSocket(process.env.HA_WS || 'ws://supervisor/core/websocket'), tell = o => mine.send(JSON.stringify(o)); wsRost = voice();
   mine.onmessage = ev => {
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
     if (m.type === 'auth_required') tell({ type: 'auth', access_token: TOKEN });
     if (m.type === 'auth_ok') {
       wsWait = 5000; tell({ id: 1, type: 'subscribe_events', event_type: 'mobile_app_notification_action' }); tell({ id: 2, type: 'subscribe_events', event_type: 'kaloriappen_logga' });
-      if (wsRost) tell({ id: 3, type: 'subscribe_trigger', trigger: { platform: 'conversation', command: ['jag åt {mat}', 'jag har ätit {mat}', 'jag drack {mat}', 'jag har druckit {mat}', 'logga {mat}'] } });
+      if (wsRost.includes('h')) tell({ id: 4, type: 'subscribe_trigger', trigger: { platform: 'conversation', command: ['hur många kalorier har jag kvar [i dag|idag]', 'hur många kalorier har jag ätit [i dag|idag]', 'hur mycket protein har jag ätit [i dag|idag]', 'vad ska jag äta [nu|till frukost|till lunch|till middag|i kväll|före träningen|efter träningen]', 'vad ska jag dricka [nu]'] } });
+      if (wsRost.includes('r')) tell({ id: 3, type: 'subscribe_trigger', trigger: { platform: 'conversation', command: ['jag åt {mat}', 'jag har ätit {mat}', 'jag drack {mat}', 'jag har druckit {mat}', 'logga {mat}'] } });
     }
     if (m.type === 'result' && waiting.has(m.id)) { const [ok, no] = waiting.get(m.id); waiting.delete(m.id); m.success ? ok(m.result) : no(new Error(m.error && m.error.message || 'nekades')); }
+    if (m.type === 'result' && m.id === 4 && !m.success) console.error('Röstfrågor gick inte att slå på:', m.error && m.error.message);
     if (m.type === 'result' && m.id === 3) { ha.rost = m.success; if (!m.success) console.error('Röst gick inte att slå på:', m.error && m.error.message); }
     if (m.type === 'event') {
       const e = m.event || {}, bad = x => console.error(x.message);
       if (m.id === 1) onAction(e.data && (e.data.action || e.data.actionName)).catch(bad);
       if (m.id === 2) (e.data && e.data.meal ? onAction('KALORI_LOGGA|' + e.data.meal + '|' + (e.data.portion || 1)) : e.data && e.data.ml ? onAction('KALORI_VATTEN|' + e.data.ml) : said(e.data && e.data.text)).catch(bad);
-      if (m.id === 3) { const t = e.variables && e.variables.trigger || {}, s = t.slots && t.slots.mat; said(s && typeof s === 'object' ? s.value || s.text : s || String(t.sentence || '').replace(/^(jag (har )?(åt|ätit|drack|druckit)|logga)\s+/i, '')).catch(bad); }
+      if (m.id === 4) { const t = e.variables && e.variables.trigger || {}; asked(t.sentence, t.satellite_id).catch(bad); }
+      if (m.id === 3) { const t = e.variables && e.variables.trigger || {}, s = t.slots && t.slots.mat; said(s && typeof s === 'object' ? s.value || s.text : s || String(t.sentence || '').replace(/^(jag (har )?(åt|ätit|drack|druckit)|logga)\s+/i, ''), t.satellite_id).catch(bad); }
     }
   };
   mine.onerror = () => {};
@@ -339,7 +391,7 @@ const page = () => fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').r
 const send = (res, code, type, body) => { res.writeHead(code, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(body); };
 const json = (res, code, o) => send(res, code, 'application/json', JSON.stringify(o));
 
-const GETS = { '/api/search': search, '/api/ai': ask, '/api/recipe': recipe, '/api/shake': shake };
+const GETS = { '/api/search': search, '/api/ai': ask, '/api/recipe': recipe, '/api/shake': shake, '/api/cook': cook, '/api/talktest': talkTest };
 const reply = (res, p) => p.then(r => json(res, 200, { r }), e => { if (!(e instanceof Friendly)) console.error(e); json(res, 502, { error: e instanceof Friendly ? e.message : 'Något gick fel. Se appens logg.' }); });
 
 http.createServer((req, res) => {

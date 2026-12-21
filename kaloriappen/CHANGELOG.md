@@ -1,5 +1,15 @@
 # Ändringar
 
+## 2.2.0
+
+- Välj när du tänker träna i dag, och få förslag på mat före och efter passet
+- Snabbknappar för dina vanligaste måltider
+- "Vad kan jag laga nu?" med rätter där allt finns hemma, och AI-recept på resten
+- Matsäck till jobbet kvällen innan
+- Pausläge vid sjukdom eller resa
+- Sömn och aptit från Apple Watch
+- Avstängt från början: högtalaren svarar på frågor om kalorier och mat
+
 ## 2.1.1
 
 - Apple Watch: förbränt mot ätet i dag, och överskott per dag i en graf
