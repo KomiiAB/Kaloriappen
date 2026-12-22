@@ -139,7 +139,7 @@ async function sensors() {
   const set = (id, v, name, icon, unit, attr) => api('POST', '/states/sensor.kaloriappen_' + id, { state: String(v), attributes: { friendly_name: name, icon, ...(unit ? { unit_of_measurement: unit } : {}), ...attr } });
   await set('atit', t.eaten, 'Kalorier ätna i dag', 'mdi:silverware-fork-knife', 'kcal', { mal: t.goal });
   await set('kvar', Math.max(0, t.rem), 'Kalorier kvar i dag', 'mdi:cup-outline', 'kcal', { efter_schemat: Math.max(0, Core.behind(state, now)) });
-  if (state.settings.vatten) await set('vatten', state.water[t.day] || 0, 'Vatten i dag', 'mdi:cup-water', 'ml', { mal: state.settings.vattenmal });
+  if (state.settings.vatten) await set('vatten', Core.waterOf(state, t.day), 'Vätska i dag', 'mdi:cup-water', 'ml', { mal: state.settings.vattenmal, ur_mat: Core.foodMl(state, t.day), ur_drycker: Core.loggedMl(state, t.day) + (state.water[t.day] || 0) });
   if (t.burn) await set('balans', t.eaten - t.burn.total, 'Kaloribalans hittills i dag', 'mdi:scale-balance', 'kcal', { atit: t.eaten, forbrant: t.burn.total, aktivt: t.burn.active });
   await set('protein', t.p, 'Protein i dag', 'mdi:food-steak', 'g', { mal: Core.proteinGoal(state.settings) });
   await set('forslag', (g.list[0] ? g.list[0].meal.n : 'Inget förslag').slice(0, 250), 'Nästa måltid', 'mdi:chef-hat', '', f(g.list[0]));
@@ -168,7 +168,7 @@ async function reminders() {
   }
   const o = state.settings, once = k => !sent.has(k + key) && sent.add(k + key), day = Core.dayOf(now);
   if (o.notify && o.kreatin && o.kreatintid === hm && !state.krea[day] && once('krea')) await notify('Kreatin', 'Du har inte bockat av dagens kreatin.', [{ action: 'KALORI_KREATIN', title: 'Jag har tagit det' }], 'kaloriappen-kreatin');
-  if (o.notify && o.vatten && o.vattentider.includes(hm) && once('vatten')) { const w = state.water[day] || 0, want = o.vattenmal * Math.min(1, Math.max(0, (now.getHours() - 7) / 14)); if (want - w >= 300) await notify('Dags att dricka', 'Du har druckit ' + Core.fmtQty(w, 'ml') + ' av ' + Core.fmtQty(o.vattenmal, 'ml') + '.', [{ action: 'KALORI_VATTEN|500', title: 'Jag drack 5 dl' }], 'kaloriappen-vatten'); }
+  if (o.notify && o.vatten && o.vattentider.includes(hm) && once('vatten')) { const w = Core.waterOf(state, day), want = o.vattenmal * Math.min(1, Math.max(0, (now.getHours() - 7) / 14)); if (want - w >= 300) await notify('Dags att dricka', (o.matvatten ? 'Du har fått i dig ' : 'Du har druckit ') + Core.fmtQty(w, 'ml') + ' av ' + Core.fmtQty(o.vattenmal, 'ml') + '.', [{ action: 'KALORI_VATTEN|500', title: 'Jag drack 5 dl' }], 'kaloriappen-vatten'); }
   const late1 = snooze && Date.now() > snooze; if (late1) snooze = 0;
   if (!state.settings.notify || !(late1 || state.settings.tider.includes(hm)) || sent.has(key)) return;
   sent.add(key);
@@ -263,12 +263,12 @@ function meal(d, q) {
     if (net) for (const y of parts) y.g = y.g * net / sum; const tot = m => parts.reduce((a, y) => a + y.g * y[m] / 100, 0);
     kcal = Math.round(tot('kcal')); p = Math.round(tot('p')); k = Math.round(tot('k')); f = Math.round(tot('f'));
   } else { kcal = Math.round(Number(d.kcal)); p = lim(d.protein, 400); k = lim(d.kolhydrater, 900); f = lim(d.fett, 400); }
-  if (!(kcal > 0 && kcal <= 5000)) throw new Friendly('AI:n kunde inte uppskatta det. Beskriv mängden lite tydligare.');
+  const ml = lim(d.dryck_ml, 3000), wat = Math.max(0, Math.round(parts.reduce((a, y) => a + y.g * Core.wet(y) / 100, 0)) - ml); if (!(kcal >= (ml ? 0 : 1) && kcal <= 5000)) throw new Friendly('AI:n kunde inte uppskatta det. Beskriv mängden lite tydligare.');
   const bb = /^\d{4}-\d\d-\d\d$/.test(d.bast_fore || '') && !isNaN(new Date(d.bast_fore)) ? d.bast_fore : '';
-  return { n: String(d.namn || q).slice(0, 80), kcal, p, k, f, note: String(d.antagande || '').slice(0, 300), weight: net || (parts.length ? Math.round(sum) : 0), label: !!net, declared: /^ja/i.test(d.naringsvarde_pa_etikett || ''), bb, parts: parts.map(y => ({ n: y.n, g: Math.round(y.g), kcal: Math.round(y.g * y.kcal / 100) })) };
+  return { n: String(d.namn || q).slice(0, 80), kcal, p, k, f, note: String(d.antagande || '').slice(0, 300), ml, wat, weight: net || (parts.length ? Math.round(sum) : 0), label: !!net, declared: /^ja/i.test(d.naringsvarde_pa_etikett || ''), bb, parts: parts.map(y => ({ n: y.n, g: Math.round(y.g), kcal: Math.round(y.g * y.kcal / 100) })) };
 }
 const PARTS = fld('Matens delar, en per rad, i formen: namn | gram | kcal per 100 g | gram protein per 100 g | gram kolhydrater per 100 g | gram fett per 100 g', { text: { multiline: true } });
-const MEAL = { namn: fld('Kort namn på det som åts, högst 50 tecken', txt), delar: PARTS, ...NUT, antagande: fld('En kort mening om vilken mängd du räknade med', txt) };
+const MEAL = { namn: fld('Kort namn på det som åts, högst 50 tecken', txt), delar: PARTS, ...NUT, dryck_ml: fld('Hur många ml alkoholfri dryck som ingår, till exempel 330 för en burk läsk. 0 om ingen dryck ingår. Soppa och sås räknas inte', numb(3000)), antagande: fld('En kort mening om vilken mängd du räknade med', txt) };
 const LABEL = { ...MEAL, vikt: fld('Nettovikten i gram som står på etiketten, 0 om ingen vikt syns', numb(5000)), naringsvarde_pa_etikett: fld('Ja om en näringsdeklaration går att läsa på bilden, annars nej', txt), bast_fore: fld('Bäst före-datum från etiketten i formen ÅÅÅÅ-MM-DD, tomt om det inte syns', txt) };
 async function ask(q) {
   q = String(q || '').trim().slice(0, 400); if (q.length < 2) throw new Friendly('Beskriv vad du har ätit.');
@@ -358,7 +358,7 @@ async function said(text, sat) {
     if (m) act('eat', { meal: m.id, portion: m.portion });
     else if (old) act('eatFree', old);
     else if (ha.ais.length) { const r = await ask(text); act('eatFree', r); how = ' Uppskattat av AI. ' + r.note; }
-    else { const r = (await search(text)).find(x => !x.guess); if (!r) throw new Friendly('Hittade inte ”' + text + '”. Logga det i appen.'); const k = r.amount / 100; act('eatFree', { n: r.n, kcal: r.kcal * k, p: r.p * k, k: r.k * k, f: r.f * k }); how = ' Räknat på ' + r.amount + ' ' + r.u + '.'; }
+    else { const r = (await search(text)).find(x => !x.guess); if (!r) throw new Friendly('Hittade inte ”' + text + '”. Logga det i appen.'); const k = r.amount / 100; act('eatFree', { n: r.n, kcal: r.kcal * k, p: r.p * k, k: r.k * k, f: r.f * k, ml: r.dryck ? r.amount : 0, wat: r.dryck ? 0 : (r.wat || 0) * k }); how = ' Räknat på ' + r.amount + ' ' + r.u + '.'; }
     const l = state.log[state.log.length - 1]; await notify('Loggat', l.n + ', ' + l.kcal + ' kcal.' + how, undo());
     if (sat && state.settings.hogtalare) setTimeout(() => speak('Loggat ' + l.n + ', ' + l.kcal + ' kalorier.', sat).catch(e => console.error('Högtalaren:', e.message)), 1800);
   } catch (e) { console.error('Röstloggning:', e.message); await notify('Inte loggat', e instanceof Friendly ? e.message : 'Något gick fel. Logga det i appen.').catch(() => {}); }

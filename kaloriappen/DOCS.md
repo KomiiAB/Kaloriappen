@@ -75,7 +75,7 @@ Kortets kod hämtas via jsDelivr från det här repot. När du stänger av det t
 | `sensor.kaloriappen_kvar` | Kalorier kvar. Attributet `efter_schemat` visar hur mycket du ligger efter |
 | `sensor.kaloriappen_protein` | Protein i dag |
 | `sensor.kaloriappen_balans` | Ätet minus förbränt hittills i dag, om klockan är ansluten |
-| `sensor.kaloriappen_vatten` | Vatten i dag |
+| `sensor.kaloriappen_vatten` | Vätska i dag, från vatten, loggade drycker och mat |
 | `sensor.kaloriappen_forslag` | Nästa måltid |
 | `sensor.kaloriappen_shake` | Bästa shaken just nu |
 | `sensor.kaloriappen_inkop` | Antal varor att köpa, med namnen i `varor` |

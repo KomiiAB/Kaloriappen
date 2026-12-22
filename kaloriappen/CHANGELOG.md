@@ -1,5 +1,11 @@
 # Ändringar
 
+## 2.4.2
+
+- Loggade drycker räknas in i dagens vätska: funktionsdryck, läsk, juice, kaffe, mjölk och shakes
+- Drycker utan kalorier går att logga
+- Vattnet i maten uppskattas och räknas med. Det går att stänga av under Dagliga vanor
+
 ## 2.4.1
 
 - Fota etiketten på färdigmat: vikten, näringsvärdena eller ingredienserna läses av och ligger till grund för kalorierna

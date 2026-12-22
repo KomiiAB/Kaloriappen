@@ -136,7 +136,7 @@
         dagar: 4, todo: '', notify: '', ai: '', tider: ['10:30', '15:00', '20:30'], autolista: false,
         extra: 0, tunga: [], malvikt: 0, rost: false, person: '', affar: [],
         sens: { a: '', r: '', m: '', s: '', z: '' }, klockmal: true, passauto: true, passmin: 60, jamna: true,
-        vatten: true, vattenmal: 2000, vattentider: ['14:00', '18:00'], kreatin: true, kreatintid: '09:30',
+        vatten: true, matvatten: true, vattenmal: 2000, vattentider: ['14:00', '18:00'], kreatin: true, kreatintid: '09:30',
         kort: false, lampa: '', lampapa: false, lamptand: false, lampgrans: 300,
         passtid: '', passlangd: 75, passnotis: true, matsack: true, jobb: [1, 2, 3, 4, 5], jobbfran: '07:00', jobbtill: '16:00', packtid: '20:00',
         paus: '', hogtalare: false, hogtal: '', tts: '', tema: 'skiv', lage: 'auto', enkel: false
@@ -152,11 +152,29 @@
   }
 
   /* Fyller på fält som saknas i data från äldre versioner */
+  /* ---------- Vätska ----------
+     Alla alkoholfria drycker räknas. Loggade drycker har ml på posten, vatten från knapparna ligger i s.water. */
+  const BOOZE = /\b(starkol|folkol|ol|vin|rodvin|vitt vin|cider|sprit|whisky|vodka|rom|gin|drink|champagne|prosecco)\b/, DRINK = /nocco|celsius|red ?bull|monster|powerking|funktionsdryck|energidryck|sportdryck|proteindryck|vitamin well|lask\b|lasken|\bcola|coca|pepsi|fanta|sprite|\bzero\b|dricka|dryck|\bjuice|\bsaft|vatten\b|ramlosa|loka\b|kaffe\b|latte\b|cappuccino|\bte\b|smoothie|shake\b|drickkvarg|drick-kvarg|drickyoghurt|\bmjolk\b/;
+  const isDrink = (name, cats = '') => { const t = ascii(name); return !BOOZE.test(t.replace(/alkoholfri\w*( ol| vin| cider)?/, '')) && !/alcoholic-beverages/.test(cats.replace(/non-alcoholic-beverages/g, '')) && !/choklad ?dryckspulver|pulver\b|brod|bulle|kaka|glass\b/.test(t) && (DRINK.test(t) || /en:(beverages|carbonated-drinks|energy-drinks|waters|juices)/.test(cats)); };
+  /* Dryckesmängd i en rätt: mjölk, juice och liknande i shakes, mellanmål och glas bredvid maten */
+  const mealMl = (s, m, items) => ['shake', 'till', 'mellis'].includes(m.t) ? Math.round(Object.keys(items).reduce((a, g) => a + (s.ing[g] && s.ing[g].u === 'ml' && !['olja', 'gradde', 'kokos'].includes(g) && !/olja|gradde/.test(ascii(s.ing[g].n)) ? items[g] : 0), 0)) : 0;
+  /* Vatten i mat. Det som inte är protein, kolhydrater, fett, fibrer eller salt är vatten.
+     Styckvaror har uppskattade ml per styck. Ris och pasta suger upp kokvatten, kött och fisk tappar en del i pannan. */
+  const PIECE = { banan: 88, avokado: 110, lok: 88, paprika: 138, gurka: 285, brod: 13, tortilla: 19, agg: 42, tacokrydda: 1 }, SOAK = /\b(ris|jasminris|basmatiris|pasta|spagetti|spaghetti|makaroner|penne|nudlar|couscous|bulgur|quinoa|linser)\b/, RAW = /kyckling|fars\b|lax|torsk|biff|kott\b|karre|kotlett|flask/;
+  const wet = (x, rest = 2) => Math.max(0, Math.min(100, 100 - (x.p || 0) - (x.k || 0) - (x.f || 0) - rest));
+  const ingWat = (id, i, q) => { if (i.u === 'st') return (PIECE[id] || 0) * q; const n = ascii(i.n); if (id === 'olja' || /\bolja|olja\b/.test(n)) return 0; const w = wet(i, i.kcal > 300 ? 8 : 2); return q / 100 * (w < 15 && SOAK.test(n) ? w + 140 : RAW.test(n) && w > 55 ? w * 0.7 : w); };
+  const mealWat = (s, m, items) => { let w = 0; const dr = ['shake', 'till', 'mellis'].includes(m.t); for (const g in items) { const i = s.ing[g]; if (i && !(dr && mealMl(s, m, { [g]: items[g] }))) w += ingWat(g, i, items[g]); } return Math.round(w); };
+  const foodMl = (s, day) => s.log.reduce((a, l) => a + (l.day === day ? l.wat || 0 : 0), 0);
+  const loggedMl = (s, day) => s.log.reduce((a, l) => a + (l.day === day ? l.ml || 0 : 0), 0), waterOf = (s, day) => (s.water[day] || 0) + loggedMl(s, day) + (s.settings.matvatten ? foodMl(s, day) : 0);
+
   function upgrade(d) {
     const i = initial(), s = { ...i, ...d, settings: { ...i.settings, ...d.settings } };
     s.settings.sens = { ...i.settings.sens, ...s.settings.sens };
     for (const id in s.ing) { const g = s.ing[id], kf = KF[id] || [0, 0]; if (g.k == null) g.k = kf[0]; if (g.f == null) g.f = kf[1]; if (g.min == null) g.min = 0; }
     for (const l of s.log) if (l.k == null) { const c = l.meal && s.meals[l.meal] ? calc(s, s.meals[l.meal], l.portion || 1) : { k: 0, f: 0 }; l.k = c.k; l.f = c.f; }
+    const idag = dayOf(new Date());
+    for (const l of s.log) if (l.ml == null) { const m = l.meal && !l.box && s.meals[l.meal]; l.ml = m ? mealMl(s, m, calc(s, m, l.portion || 1).items) : !l.meal && l.day === idag && isDrink(l.n) ? 330 : 0; }
+    for (const l of s.log) if (l.wat == null) { const m = l.meal && s.meals[l.meal]; l.wat = m ? mealWat(s, m, calc(s, m, l.portion || 1).items) : 0; }
     return s;
   }
 
@@ -591,7 +609,7 @@
       const portion = num(a.portion || 1, 0.25, 4, 'Portionen'), c = calc(s, m, portion), t = today(s, now), taken = [];
       for (const g in c.items) taken.push(...take(s.pantry, g, c.items[g], t.day).out);
       const slot = m.t === 'till' && t.log.length ? t.log[t.log.length - 1].slot : SLOTS.some(x => x.id === a.slot) ? a.slot : slotAt(t.h).id;
-      s.log.push({ id: uid(s), day: t.day, ts: +new Date(now), slot, meal: a.meal, n: m.n, t: m.t, portion, kcal: c.kcal, p: c.p, k: c.k, f: c.f, taken });
+      s.log.push({ id: uid(s), day: t.day, ts: +new Date(now), slot, meal: a.meal, n: m.n, t: m.t, portion, kcal: c.kcal, p: c.p, k: c.k, f: c.f, ml: mealMl(s, m, c.items), wat: mealWat(s, m, c.items), taken });
     },
     eatFree(s, a, now) {
       const at = new Date(now);
@@ -599,7 +617,8 @@
         if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(a.at)) throw new Error('Skriv tiden som 14:30.');
         const [h, m] = a.at.split(':').map(Number); at.setHours(h, m, 0, 0); if (at > new Date(now)) at.setDate(at.getDate() - 1);
       }
-      s.log.push({ id: uid(s), day: dayOf(at), ts: +at, slot: slotAt(hourOf(at)).id, meal: null, n: text(a.n || 'Annat', 'Namn'), t: 'annat', portion: 1, kcal: Math.round(num(a.kcal, 1, 5000, 'Kalorier')), p: Math.round(num(a.p || 0, 0, 400, 'Protein')), k: Math.round(num(a.k || 0, 0, 900, 'Kolhydrater')), f: Math.round(num(a.f || 0, 0, 400, 'Fett')), taken: [] });
+      const ml = Math.round(num(a.ml || 0, 0, 3000, 'Drycken'));
+      s.log.push({ id: uid(s), day: dayOf(at), ts: +at, ml, wat: Math.round(num(a.wat || 0, 0, 5000, 'Vattnet i maten')), slot: slotAt(hourOf(at)).id, meal: null, n: text(a.n || 'Annat', 'Namn'), t: 'annat', portion: 1, kcal: Math.round(num(ml && !a.kcal ? 0 : a.kcal, ml ? 0 : 1, 5000, 'Kalorier')), p: Math.round(num(a.p || 0, 0, 400, 'Protein')), k: Math.round(num(a.k || 0, 0, 900, 'Kolhydrater')), f: Math.round(num(a.f || 0, 0, 400, 'Fett')), taken: [] });
     },
     activity(s, a, now) {
       const d = iso(new Date(now)), h = new Date(now).getHours() + new Date(now).getMinutes() / 60, x = s.act[d] || {}, y = { h: a.a != null ? r1(h) : x.h || 0, z: a.z != null && a.z >= 0 && a.z < 1440 ? Math.round(a.z) : x.z ?? null };
@@ -638,16 +657,16 @@
       const m = s.meals[a.meal]; if (!m) throw new Error('Rätten finns inte.');
       const n = Math.round(num(a.n, 1, 20, 'Antal lådor')), portion = num(a.portion || 1, 0.25, 4, 'Portionen'), c = calc(s, m, portion), day = dayOf(now);
       for (const g in c.items) take(s.pantry, g, c.items[g] * n, day);
-      s.boxes.push({ id: uid(s), meal: a.meal, n: m.n, left: n, kcal: c.kcal, p: c.p, k: c.k, f: c.f, cooked: day, bb: addDays(day, a.frys ? 90 : 3), frys: !!a.frys });
+      s.boxes.push({ id: uid(s), meal: a.meal, n: m.n, left: n, kcal: c.kcal, p: c.p, k: c.k, f: c.f, wat: mealWat(s, m, c.items), cooked: day, bb: addDays(day, a.frys ? 90 : 3), frys: !!a.frys });
     },
     /* Köpt färdigmat eller annat som sparas till senare */
     boxAdd(s, a, now) {
       const day = dayOf(now), n = text(a.n, 'Namn'), left = Math.round(num(a.antal || 1, 1, 20, 'Antal')), bb = isDate(a.bb) ? a.bb : addDays(day, 3);
-      s.boxes.push({ id: uid(s), meal: null, n, left, kcal: Math.round(num(a.kcal, 1, 5000, 'Kalorier')), p: Math.round(num(a.p || 0, 0, 400, 'Protein')), k: Math.round(num(a.k || 0, 0, 900, 'Kolhydrater')), f: Math.round(num(a.f || 0, 0, 400, 'Fett')), cooked: day, bb, frys: false, kopt: true });
+      s.boxes.push({ id: uid(s), meal: null, n, left, kcal: Math.round(num(a.kcal, 1, 5000, 'Kalorier')), p: Math.round(num(a.p || 0, 0, 400, 'Protein')), k: Math.round(num(a.k || 0, 0, 900, 'Kolhydrater')), f: Math.round(num(a.f || 0, 0, 400, 'Fett')), wat: Math.round(num(a.wat || 0, 0, 5000, 'Vattnet i maten')), cooked: day, bb, frys: false, kopt: true });
     },
     boxEat(s, a, now) {
       const b = byId(s.boxes, a.id), t = today(s, now), { left, ...copy } = b;
-      s.log.push({ id: uid(s), day: t.day, ts: +new Date(now), slot: slotAt(t.h).id, meal: b.meal, n: b.n, t: 'mat', portion: 1, kcal: b.kcal, p: b.p, k: b.k, f: b.f, taken: [], box: copy });
+      s.log.push({ id: uid(s), day: t.day, ts: +new Date(now), slot: slotAt(t.h).id, meal: b.meal, n: b.n, t: 'mat', portion: 1, kcal: b.kcal, p: b.p, k: b.k, f: b.f, ml: 0, wat: b.wat || 0, taken: [], box: copy });
       if (--b.left < 1) s.boxes = s.boxes.filter(x => x !== b);
     },
     boxFreeze(s, a, now) { const b = byId(s.boxes, a.id); b.frys = !b.frys; b.bb = addDays(dayOf(now), b.frys ? 90 : 1); },
@@ -722,7 +741,7 @@
       if ('tunga' in a) n.tunga = [...new Set([].concat(a.tunga).map(Number).filter(x => x >= 0 && x <= 6))];
       if ('malvikt' in a) n.malvikt = a.malvikt === '' || Number(a.malvikt) === 0 ? 0 : num(a.malvikt, 35, 250, 'Målvikten');
       if ('sens' in a) for (const k of ['a', 'r', 'm', 's', 'z']) n.sens = { ...n.sens, [k]: /^(sensor\.[a-z0-9_]+|av)$/.test((a.sens || {})[k]) ? a.sens[k] : '' };
-      for (const k of ['klockmal', 'passauto', 'jamna', 'vatten', 'kreatin', 'kort', 'lampapa', 'lamptand', 'passnotis', 'matsack', 'hogtalare']) if (k in a) n[k] = !!a[k];
+      for (const k of ['klockmal', 'passauto', 'jamna', 'vatten', 'matvatten', 'kreatin', 'kort', 'lampapa', 'lamptand', 'passnotis', 'matsack', 'hogtalare']) if (k in a) n[k] = !!a[k];
       for (const k of ['passtid', 'jobbfran', 'jobbtill', 'packtid']) if (k in a) { if (/^([01]\d|2[0-3]):[0-5]\d$/.test(a[k])) n[k] = a[k]; else if (k === 'passtid' || k === 'packtid') n[k] = ''; else throw new Error('Fyll i jobbtiderna.'); }
       if ('passlangd' in a) n.passlangd = Math.round(num(a.passlangd, 10, 300, 'Passets längd'));
       if ('jobb' in a) n.jobb = [...new Set([].concat(a.jobb).map(Number).filter(x => x >= 0 && x <= 6))];
@@ -775,7 +794,7 @@
   /* Eget loggat, senaste först, för att kunna logga samma sak igen */
   function recent(s, n = 6) {
     const seen = new Set(), out = [];
-    for (let i = s.log.length - 1; i >= 0 && out.length < n; i--) { const l = s.log[i]; if (!l.meal && !seen.has(l.n)) { seen.add(l.n); out.push({ n: l.n, kcal: l.kcal, p: l.p, k: l.k || 0, f: l.f || 0 }); } }
+    for (let i = s.log.length - 1; i >= 0 && out.length < n; i--) { const l = s.log[i]; if (!l.meal && !seen.has(l.n)) { seen.add(l.n); out.push({ n: l.n, kcal: l.kcal, p: l.p, k: l.k || 0, f: l.f || 0, ml: l.ml || 0, wat: l.wat || 0 }); } }
     return out;
   }
   /* Gissar avdelning och hållbarhet utifrån namnet och databasens kategorier */
@@ -793,7 +812,7 @@
   /* Livsmedelsverkets värden per 100 g */
   function generic(name, list) {
     const v = (re, u) => { const x = (list || []).find(y => re.test(y.namn) && (!u || y.enhet === u)); return x && isFinite(Number(x.varde)) ? Number(x.varde) : null; }, kcal = v(/^Energi/, 'kcal');
-    return kcal == null ? null : { n: name, kcal: Math.round(kcal), p: r1(v(/^Protein$/) || 0), k: r1(v(/^Kolhydrater/) || 0), f: r1(v(/^Fett, totalt/) || 0), amount: 100, guess: true, u: 'g', pack: 0, serv: 0, ...shelfGuess(name), src: 'Livsmedelsverket' };
+    return kcal == null ? null : { n: name, kcal: Math.round(kcal), p: r1(v(/^Protein$/) || 0), k: r1(v(/^Kolhydrater/) || 0), f: r1(v(/^Fett, totalt/) || 0), wat: r1(v(/^Vatten$/) ?? wet({ p: v(/^Protein$/), k: v(/^Kolhydrater/), f: v(/^Fett, totalt/) })), amount: 100, guess: true, u: 'g', pack: 0, serv: 0, dryck: isDrink(name), ...shelfGuess(name), src: 'Livsmedelsverket' };
   }
   /* Produkt från Open Food Facts till appens format */
   function product(h) {
@@ -804,7 +823,7 @@
     const q = String(h.quantity || ''), m = q.match(/^\s*(\d+(?:[.,]\d+)?)\s*(kg|g|cl|dl|ml|l)\b/i);
     const pack = m ? parseFloat(m[1].replace(',', '.')) * { kg: 1000, g: 1, cl: 10, dl: 100, ml: 1, l: 1000 }[m[2].toLowerCase()] : 0, serv = Number(h.serving_quantity) || 0;
     const amount = serv > 0 && serv <= 1500 ? serv : pack > 0 && pack <= 500 ? pack : 100;
-    return { n: (brand && !name.toLowerCase().includes(brand.toLowerCase()) ? brand[0].toUpperCase() + brand.slice(1) + ' ' : '') + name, kcal: Math.round(kcal), p: r1(isFinite(p) ? p : 0), k: r1(Number(x.carbohydrates_100g) || 0), f: r1(Number(x.fat_100g) || 0), amount: Math.round(amount), guess: amount === 100 && !serv, u: /l$/i.test(m ? m[2] : '') ? 'ml' : 'g', pack: Math.round(pack) || 0, serv: serv > 0 && serv <= 1500 ? r1(serv) : 0, ...shelfGuess(name, [].concat(h.categories_tags || []).join(' ')), src: 'Open Food Facts' };
+    return { n: (brand && !name.toLowerCase().includes(brand.toLowerCase()) ? brand[0].toUpperCase() + brand.slice(1) + ' ' : '') + name, kcal: Math.round(kcal), p: r1(isFinite(p) ? p : 0), k: r1(Number(x.carbohydrates_100g) || 0), f: r1(Number(x.fat_100g) || 0), wat: r1(wet({ p, k: Number(x.carbohydrates_100g), f: Number(x.fat_100g) }, (Number(x.fiber_100g) || 0) + (Number(x.salt_100g) || 0) + 1)), amount: Math.round(amount), guess: amount === 100 && !serv, u: /l$/i.test(m ? m[2] : '') ? 'ml' : 'g', pack: Math.round(pack) || 0, serv: serv > 0 && serv <= 1500 ? r1(serv) : 0, dryck: isDrink(name + ' ' + brand, [].concat(h.categories_tags || []).join(' ')), ...shelfGuess(name, [].concat(h.categories_tags || []).join(' ')), src: 'Open Food Facts' };
   }
 
   /* Ligger man efter? Används för påminnelser */
@@ -814,5 +833,5 @@
     return Math.round(should - t.eaten);
   }
 
-  return { SECTIONS, TYPES, SLOTS, PRIO, initial, act, buy, today, suggest, plan, needs, expiring, stock, calc, usable, score, context, maintenance, calcGoal, proteinGoal, weightAdvice, fmtQty, packText, listText, findIng, behind, dayOf, hourOf, addDays, diffDays, iso, parse, slotAt, addToList, uid, recent, product, generic, shelfGuess, upgrade, goalFor, baseFor, heavyDay, typical, burned, bmr, lifts, liftSummary, paused, passTime, usualPass, passFood, quick, cookable, packFor, sleepStats, toH, toT, fatGoal, carbGoal, makeMenu, menuDays, options, history, forecast, findLoose, findMeal, ascii };
+  return { SECTIONS, TYPES, SLOTS, PRIO, initial, act, buy, today, suggest, plan, needs, expiring, stock, calc, usable, score, context, maintenance, calcGoal, proteinGoal, weightAdvice, fmtQty, packText, listText, findIng, behind, dayOf, hourOf, addDays, diffDays, iso, parse, slotAt, addToList, uid, recent, product, isDrink, loggedMl, foodMl, wet, waterOf, generic, shelfGuess, upgrade, goalFor, baseFor, heavyDay, typical, burned, bmr, lifts, liftSummary, paused, passTime, usualPass, passFood, quick, cookable, packFor, sleepStats, toH, toT, fatGoal, carbGoal, makeMenu, menuDays, options, history, forecast, findLoose, findMeal, ascii };
 });
