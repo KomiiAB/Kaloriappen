@@ -143,7 +143,7 @@
       },
       ing: {}, meals: {}, pantry: [], log: [], list: [], weights: [], haRemove: [], valt: false,
       menu: {}, boxes: [], heavy: {}, goals: {}, nag: {},
-      act: {}, bas: {}, water: {}, krea: {}, lifts: [], lamp: null, pass: {}, pack: {}, vila: {}
+      act: {}, bas: {}, water: {}, krea: {}, lifts: [], lamp: null, pass: {}, pack: {}, vila: {}, regler: [], bulk: null
     };
     for (const [id, n, u, kcal, p, sec, shelf, pack] of ING) s.ing[id] = { n, u, kcal, p, k: KF[id][0], f: KF[id][1], sec, shelf, pack, on: true, min: 0 };
     for (const [id, n, t, items, how, g] of MEALS) s.meals[id] = { n, t, items, how, g, on: true, fav: false };
@@ -774,6 +774,70 @@
       n.haRemove = []; for (const l of n.list) delete l.uid; Object.assign(s, n);
     }
   };
+  /* ---------- Ändra många recept på en gång ----------
+     regel: { typ: byt | bort | till | mangd, fran, till, gal: [typer eller rätt-id], tomt = alla, m: mängd, k: faktor på gamla mängden } */
+  const okRule = (s, r) => ({ byt: r.fran !== r.till && s.ing[r.fran] && s.ing[r.till], bort: s.ing[r.fran], till: s.ing[r.till] && r.m > 0, mangd: s.ing[r.fran] && (r.m > 0 || r.k > 0) })[r.typ];
+  const inScope = (r, id, m) => !r.gal || !r.gal.length || r.gal.includes(m.t) || r.gal.includes(id);
+  const qty = (i, q) => Math.min(5000, i.u === 'st' ? Math.max(0.1, r1(q)) : q >= 20 ? Math.round(q / 5) * 5 : Math.max(0.5, Math.round(q * 2) / 2));
+  function ruleItems(s, items, r) {
+    const out = {}, put = (g, q) => { out[g] = r1((out[g] || 0) + q); };
+    if (r.typ === 'till') { if (r.till in items) return items; return { ...items, [r.till]: qty(s.ing[r.till], r.m) }; }
+    if (!(r.fran in items)) return items;
+    for (const g in items) {
+      if (g !== r.fran) { put(g, items[g]); continue; }
+      if (r.typ === 'bort') continue;
+      const to = r.typ === 'byt' ? r.till : g, a = s.ing[g], b = s.ing[to];
+      put(to, qty(b, r.m > 0 ? r.m : r.k > 0 ? items[g] * r.k : a.u === b.u || (a.u !== 'st' && b.u !== 'st') ? items[g] : b.u === 'st' ? 1 : 50));
+    }
+    return out;
+  }
+  const same = (a, b) => { const k = Object.keys(a); return k.length === Object.keys(b).length && k.every(x => a[x] === b[x]); };
+  /* Byter namnet i rubriker och instruktioner: "Bryn lök" blir "Bryn lökpulver" */
+  function swapWord(str, from, to) {
+    const base = from.toLowerCase().split(',')[0].trim(), last = base.split(' ').pop(), name = to.split(',')[0].trim().toLowerCase(), L = 'a-zåäöé'; let out = String(str || '');
+    for (const w of new Set([base, last])) if (w.length > 2) { const n = out.replace(new RegExp('(^|[^' + L + '])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(en|et|n)?(?![' + L + '])', 'gi'), (x, pre) => { const c = x[pre.length]; return pre + (c !== c.toLowerCase() ? name[0].toUpperCase() + name.slice(1) : name); }); if (n !== out) return n; }
+    return out;
+  }
+  function bulkPlan(s, rules, how = {}) {
+    const rows = [];
+    for (const id in s.meals) {
+      const m = s.meals[id]; let items = m.items, n = m.n, h = m.how || ''; const used = [];
+      for (const r of rules) if (okRule(s, r) && inScope(r, id, m)) {
+        const next = ruleItems(s, items, r); if (same(next, items)) continue;
+        items = next; used.push(r); if (r.typ === 'byt') { n = swapWord(n, s.ing[r.fran].n, s.ing[r.till].n); h = swapWord(h, s.ing[r.fran].n, s.ing[r.till].n); }
+      }
+      if (!used.length) continue;
+      const tom = !Object.keys(items).length && !m.x;
+      rows.push({ id, n: n.slice(0, 80), old: m.n, t: m.t, items, how: how[id] || h, tom, was: calc(s, m, 1).kcal, kcal: tom ? 0 : calc(s, { ...m, items }, 1).kcal });
+    }
+    return rows;
+  }
+  /* Sparade byten används också på recept som hämtas eller hittas på senare */
+  const applyRules = (s, items, t) => (s.regler || []).reduce((a, r) => okRule(s, r) && inScope(r, '', { t }) ? ruleItems(s, a, r) : a, items);
+  const cleanRule = r => ({ typ: r.typ, fran: r.fran || '', till: r.till || '', gal: [].concat(r.gal || []).map(String).slice(0, 200), m: r.m > 0 ? num(r.m, 0.1, 5000, 'Mängden') : 0, k: r.k > 0 ? num(r.k, 0.05, 20, 'Mängden') : 0 });
+  Object.assign(ACT, {
+    bulk(s, a, now) {
+      const had = new Set(Object.keys(s.ing)), map = {}, id = x => Object.hasOwn(map, x) ? map[x] : x, back = {};
+      for (const x of (a.nya || []).slice(0, 10)) { ACT.ingSave(s, { ...x, id: '' }); map[x.id] = Object.keys(s.ing).find(k => !had.has(k)); had.add(map[x.id]); }
+      if (!(a.rows || []).length && !(a.regler || []).length) throw new Error('Kryssa i minst ett recept.');
+      for (const r of a.rows || []) {
+        if (!Object.hasOwn(s.meals, r.id)) throw new Error('Rätten finns inte.');
+        const m = s.meals[r.id], items = {}; for (const g in r.items) items[id(g)] = r.items[g];
+        const before = clone(m); ACT.mealSave(s, { id: r.id, n: r.n || m.n, t: m.t, items, x: m.x, how: r.how == null ? m.how : r.how }); back[r.id] = { fore: before, efter: clone(s.meals[r.id]) };
+      }
+      const old = clone(s.regler);
+      for (const x of a.regler || []) { const r = cleanRule({ ...x, fran: id(x.fran), till: id(x.till) }); if (!okRule(s, r)) continue; if (s.ing[r.till]) s.ing[r.till].on = true; if (a.framtid && r.typ !== 'mangd' && r.gal.every(g => TYPES[g])) { s.regler = s.regler.filter(y => !(y.typ === r.typ && y.fran === r.fran && same(y.gal, r.gal) && (r.fran || y.till === r.till)) && !(y.fran === r.till && y.till === r.fran)); s.regler.push({ ...r, id: uid(s) }); } }
+      s.bulk = { ts: +new Date(now), text: String(a.text || '').slice(0, 200), back, regler: old };
+    },
+    /* Recept som du har ändrat själv efteråt lämnas i fred */
+    bulkUndo(s) {
+      if (!s.bulk) throw new Error('Det finns inget att ångra.');
+      for (const k in s.bulk.back) if (s.meals[k] && ['n', 'how', 'items'].every(f => JSON.stringify(s.meals[k][f]) === JSON.stringify(s.bulk.back[k].efter[f]))) { const b = s.bulk.back[k].fore; Object.assign(s.meals[k], { n: b.n, how: b.how, items: b.items }); }
+      s.regler = s.bulk.regler; s.bulk = null;
+    },
+    regelBort(s, a) { s.regler = s.regler.filter(r => r.id !== a.id); }
+  });
+
   /* Ändringen görs på en kopia, så ett fel aldrig lämnar halvfärdig data */
   function act(s, type, a, now) {
     if (!Object.hasOwn(ACT, type)) throw new Error('Okänd åtgärd.');
@@ -833,5 +897,5 @@
     return Math.round(should - t.eaten);
   }
 
-  return { SECTIONS, TYPES, SLOTS, PRIO, initial, act, buy, today, suggest, plan, needs, expiring, stock, calc, usable, score, context, maintenance, calcGoal, proteinGoal, weightAdvice, fmtQty, packText, listText, findIng, behind, dayOf, hourOf, addDays, diffDays, iso, parse, slotAt, addToList, uid, recent, product, isDrink, loggedMl, foodMl, wet, waterOf, generic, shelfGuess, upgrade, goalFor, baseFor, heavyDay, typical, burned, bmr, lifts, liftSummary, paused, passTime, usualPass, passFood, quick, cookable, packFor, sleepStats, toH, toT, fatGoal, carbGoal, makeMenu, menuDays, options, history, forecast, findLoose, findMeal, ascii };
+  return { SECTIONS, TYPES, SLOTS, PRIO, initial, act, buy, today, suggest, plan, needs, expiring, stock, calc, usable, score, context, maintenance, calcGoal, proteinGoal, weightAdvice, fmtQty, packText, listText, findIng, behind, dayOf, hourOf, addDays, diffDays, iso, parse, slotAt, addToList, uid, recent, product, bulkPlan, applyRules, okRule, isDrink, loggedMl, foodMl, wet, waterOf, generic, shelfGuess, upgrade, goalFor, baseFor, heavyDay, typical, burned, bmr, lifts, liftSummary, paused, passTime, usualPass, passFood, quick, cookable, packFor, sleepStats, toH, toT, fatGoal, carbGoal, makeMenu, menuDays, options, history, forecast, findLoose, findMeal, ascii };
 });

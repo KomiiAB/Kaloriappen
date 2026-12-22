@@ -1,5 +1,11 @@
 # Ändringar
 
+## 2.5.0
+
+- Ändra flera recept på en gång med egna ord, till exempel "alla shakes ska ha min gainer i stället för proteinpulver"
+- Du ser alla ändringar och nya kalorier innan du godkänner, och kan ångra efteråt
+- Samma byte kan göras automatiskt i nya recept från länk och AI
+
 ## 2.4.2
 
 - Loggade drycker räknas in i dagens vätska: funktionsdryck, läsk, juice, kaffe, mjölk och shakes

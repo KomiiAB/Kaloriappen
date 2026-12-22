@@ -295,6 +295,29 @@ async function recipe(link) {
   }
   return { n: r.n, items, x, how: (rest.length ? 'Dessutom, för ' + r.servings + ' portioner: ' + rest.join(', ') + '.\n\n' : '') + r.how, note: 'Receptet är omräknat till en portion av ' + r.servings + '. ' + (r.guess ? 'Antalet portioner stod inte, så kontrollera det. ' : '') + note };
 }
+/* Fri text till regler som appen sedan räknar på själv. AI:n ändrar aldrig något direkt. */
+async function bulk(q) {
+  q = String(q || '').trim().slice(0, 400); if (q.length < 4) throw new Friendly('Skriv vad du vill ändra.');
+  const day = Core.dayOf(new Date()), line = x => String(x).replace(/[|\n\r]+/g, ' ').trim(), ings = Object.entries(state.ing).map(([id, i]) => id + ' | ' + line(i.n) + ' | ' + i.u + (Core.stock(state.pantry, id, day) > 0 ? ' | hemma' : ''));
+  const meals = Object.entries(state.meals).map(([id, m]) => id + ' | ' + m.t + ' | ' + line(m.n) + ' | ' + Object.entries(m.items).map(([g, n]) => g + '=' + n).join(', ') + ' | ' + ((m.how || '').length < 300 ? line(m.how || '') : '(lång instruktion)'));
+  const d = await generate('En person vill ändra i sina sparade recept. Översätt önskemålet till regler. Hitta inte på ändringar som inte efterfrågas. Mängder gäller en portion i råvarans enhet. När en råvara byts mot en annan, välj en mängd som är normal för den nya: till exempel ersätts en gul lök av ungefär 5 g lökpulver, och en skopa proteinpulver av 50 till 100 g gainer. Finns den nya råvaran i listan, även under ett liknande namn, använd dess id. Finns den inte, lägg den under nya med ett eget id som börjar med ny. "Ta bort X och lägg till Y i stället" är ett byte, inte två regler. Typerna är frukost, mat (lunch och middag), mellis, shake och till.' + RULE + '\nÖnskemål:\n---\n' + q + '\n---\nRåvaror, id | namn | enhet:\n' + ings.join('\n') + '\nRecept, id | typ | namn | ingredienser | instruktion:\n' + meals.join('\n') + '\n---', {
+    regler: fld('En regel per rad i formen: åtgärd | från-id | till-id | gäller | mängd. Åtgärd är byt, bort, till eller mangd. Använd - när ett fält saknas. Gäller är alla, eller typer eller recept-id med komma emellan. Mängd är ett tal, eller x följt av en faktor på den gamla mängden, till exempel x2', { text: { multiline: true } }),
+    nya: { ...fld('Råvaror som inte finns i listan, en per rad: id | namn | enhet g, ml eller st | kcal per 100 g eller styck | protein | kolhydrater | fett | normal förpackning i enheten. Tomt om inga behövs', { text: { multiline: true } }), required: false },
+    texter: { ...fld('Bara recept där instruktionen nämner något som ändras, en per rad: recept-id | hela den nya instruktionen på en rad. Tomt annars', { text: { multiline: true } }), required: false },
+    kommentar: fld('En kort mening om hur du tolkade önskemålet', txt) });
+  const rows = x => String(x || '').split('\n').map(l => l.split('|').map(y => y.trim())).filter(l => l[0] && l.length > 1), n = v => { const y = parseFloat(String(v || '').replace(',', '.').replace(/[^\d.]/g, '')); return isFinite(y) ? y : 0; };
+  const nya = []; for (const [id, name, u, kcal, p, k, f, pack] of rows(d.nya).slice(0, 10)) if (/^ny[\wåäö-]*$/i.test(id) && name && !state.ing[id] && !nya.some(x => x.id === id)) nya.push({ id, n: name.slice(0, 60), u: ['g', 'ml', 'st'].includes(u) ? u : 'g', kcal: Math.min(900, n(kcal)), p: Math.min(100, n(p)), k: Math.min(100, n(k)), f: Math.min(100, n(f)), pack: Math.min(20000, Math.max(1, n(pack) || 500)), ...Core.shelfGuess(name) });
+  const s = { ...state, ing: { ...state.ing } }; for (const x of nya) s.ing[x.id] = { ...x, on: true, min: 0 };
+  const regler = []; for (const [typ, a, b, gal, m] of rows(d.regler).slice(0, 30)) {
+    const r = { typ: Core.ascii(typ), fran: Object.hasOwn(s.ing, a) ? a : '', till: Object.hasOwn(s.ing, b || '') ? b : '' }; if (r.typ === 'till' && !r.till) { r.till = r.fran; r.fran = ''; }
+    const g = String(gal || '').split(',').map(x => x.trim()).filter(Boolean), known = g.filter(x => Core.TYPES[x] || Object.hasOwn(state.meals, x)); if (g.length && !known.length && !/^(alla|-)$/i.test(g[0])) continue;
+    r.gal = g.some(x => /^alla$/i.test(x)) ? [] : known; r[/^\s*[x×*]/i.test(m || '') ? 'k' : 'm'] = n(m); if (Core.okRule(s, r)) regler.push(r);
+  }
+  if (!regler.length) throw new Friendly('AI:n förstod inte vad som skulle ändras. Skriv till exempel ”byt proteinpulver mot gainer i alla shakes”.');
+  const texter = {}; for (const [id, ...h] of rows(d.texter)) if (Object.hasOwn(state.meals, id) && (state.meals[id].how || '').length < 300 && h.join(' ').length > 5) texter[id] = h.join(' ').slice(0, 600);
+  return { regler, nya: nya.filter(x => regler.some(r => r.till === x.id)), texter, note: String(d.kommentar || '').slice(0, 300) };
+}
+const ruled = (r, t) => { const items = Core.applyRules(state, r.items, t); return items === r.items ? r : { ...r, items, note: r.note + ' Dina sparade byten är gjorda.' }; };
 async function shake(wish) {
   const day = Core.dayOf(new Date()), home = Object.keys(state.ing).filter(id => state.ing[id].on && Core.stock(state.pantry, id, day) > 0).map(id => id + ' = ' + state.ing[id].n + ', ' + Core.fmtQty(Core.stock(state.pantry, id, day), state.ing[id].u));
   if (home.length < 2) throw new Friendly('Lägg in minst två varor under Hemma först, så vet AI:n vad som finns.');
@@ -426,7 +449,7 @@ const page = () => fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').r
 const send = (res, code, type, body) => { res.writeHead(code, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(body); };
 const json = (res, code, o) => send(res, code, 'application/json', JSON.stringify(o));
 
-const GETS = { '/api/search': search, '/api/ai': ask, '/api/recipe': recipe, '/api/shake': shake, '/api/cook': cook, '/api/talktest': talkTest };
+const GETS = { '/api/search': search, '/api/ai': ask, '/api/recipe': q => recipe(q).then(r => ruled(r, r.t || 'mat')), '/api/shake': q => shake(q).then(r => ruled(r, 'shake')), '/api/cook': q => cook(q).then(r => ruled(r, 'mat')), '/api/bulk': bulk, '/api/talktest': talkTest };
 const reply = (res, p) => p.then(r => json(res, 200, { r }), e => { if (!(e instanceof Friendly)) console.error(e); json(res, 502, { error: e instanceof Friendly ? e.message : 'Något gick fel. Se appens logg.' }); });
 
 http.createServer((req, res) => {
