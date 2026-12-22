@@ -1,5 +1,11 @@
 # Ändringar
 
+## 2.4.0
+
+- Sök råvaror i Livsmedelsverkets databas och Open Food Facts när du lägger till en ingrediens eller råvara
+- Lägg till en ny råvara direkt från en maträtt, utan att lämna rätten
+- Räkna i styck: appen räknar om värdena från vikten på en bit
+
 ## 2.3.0
 
 - Nya utseenden: Skivstången, Kvittot och Ren och lugn. Milkshake finns kvar

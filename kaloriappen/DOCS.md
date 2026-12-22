@@ -24,7 +24,9 @@ Tryck på **Logga något annat** under I dag.
 - **Fråga AI** uppskattar en måltid du beskriver med egna ord. Det kräver en AI-tjänst i Home Assistant med en AI-uppgift (AI task).
 - **Skriv själv** om du redan vet värdena.
 
-Söktexten skickas till Open Food Facts, och AI-frågor till den AI-tjänst du har valt. Inget annat från appen skickas med. Data från [Open Food Facts](https://openfoodfacts.org) har licensen ODbL och läggs in av frivilliga, så rimlighetskolla värdena.
+När du lägger till en råvara söker appen också i Livsmedelsverkets livsmedelsdatabas. Namnlistan sparas lokalt i en månad.
+
+Söktexten skickas till Open Food Facts, och AI-frågor till den AI-tjänst du har valt. Inget annat från appen skickas med. Data från [Open Food Facts](https://openfoodfacts.org) har licensen ODbL och läggs in av frivilliga, så rimlighetskolla värdena. Värden för vanliga råvaror kommer från Livsmedelsverkets livsmedelsdatabas.
 
 ## Bilder, röst och notiser
 

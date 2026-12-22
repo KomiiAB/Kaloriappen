@@ -193,9 +193,32 @@ const kick = () => { clearTimeout(timer); timer = setTimeout(run, 800); };
 
 /* ---------- Sök och AI ---------- */
 const OFF = process.env.OFF_URL || 'https://search.openfoodfacts.org', OFFP = process.env.OFF_URL || 'https://world.openfoodfacts.org';
-const FIELDS = 'code,product_name,product_name_sv,brands,quantity,serving_quantity,nutriments', cache = new Map();
+const FIELDS = 'code,product_name,product_name_sv,brands,quantity,serving_quantity,nutriments,categories_tags', cache = new Map();
 const Friendly = require('./recipe.js').Friendly;
+/* Livsmedelsverkets databas: namnlistan sparas lokalt i en månad, värdena hämtas vid behov */
+const SLV = process.env.SLV_URL || 'https://dataportal.livsmedelsverket.se/livsmedel/api/v1/livsmedel', SLVFILE = path.join(DATA, 'livsmedelsverket.json'), facts = new Map(); let foods = null, foodsJob = null;
+const slvGet = async u => { const r = await fetch(SLV + u, { headers: { Accept: 'application/json', 'User-Agent': 'Kaloriappen/2.4 (https://github.com/KomiiAB/Kaloriappen)' }, signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('status ' + r.status); return r.json(); };
+async function loadFoods() {
+  if (!foods) { try { foods = JSON.parse(fs.readFileSync(SLVFILE, 'utf8')); } catch (e) { /* hämtas nedan */ } }
+  if (foods && Date.now() - foods.ts < 30 * 864e5) return foods.l;
+  if (!foodsJob) foodsJob = (async () => {
+    const l = []; for (let off = 0, tot = 1; off < tot && off < 20000;) { const j = await slvGet('?offset=' + off + '&limit=500&sprak=1'), x = j.livsmedel || []; if (!x.length) break; for (const y of x) l.push([y.nummer, y.namn]); tot = j._meta.totalRecords; off += x.length; }
+    if (l.length < 2) throw new Error('tom lista'); foods = { ts: Date.now(), l }; fs.writeFileSync(SLVFILE, JSON.stringify(foods)); return l;
+  })().finally(() => { foodsJob = null; });
+  try { return await foodsJob; } catch (e) { if (foods) return foods.l; throw e; }
+}
+async function searchFoods(q) {
+  const w = Core.ascii(q).split(/[^a-z0-9]+/).filter(x => x.length > 1); if (!w.length) return [];
+  const l = (await loadFoods()).map(([id, n]) => { const t = Core.ascii(n), p = t.split(/[^a-z0-9]+/); let v = 0; for (const x of w) { const s = x.length > 4 ? x.replace(/(erna|arna|orna|en|ar|er|or)$/, '') : x; if (p[0] === x || p[0] === s) v += 6; else if (p.includes(x) || p.includes(s)) v += 4; else if (p.some(y => y.startsWith(s))) v += 2; else if (s.length > 3 && t.includes(s)) v += 1; else return null; } return { id, n, v: v - n.length / 60 + (/\bra\b/.test(t) ? 0.4 : 0) }; }).filter(Boolean).sort((a, b) => b.v - a.v).slice(0, 6);
+  return (await Promise.all(l.map(async x => { if (!facts.has(x.id)) { const g = Core.generic(x.n, await slvGet('/' + x.id + '/naringsvarden?sprak=1').catch(() => null)); if (!g) return null; if (facts.size > 500) facts.clear(); facts.set(x.id, g); } return facts.get(x.id); }))).filter(Boolean);
+}
 async function search(q) {
+  const s = String(q || '').trim(), code = /^[\d\s]{8,18}$/.test(s), [a, b] = await Promise.allSettled([searchOff(q), code || s.length < 2 ? [] : searchFoods(s)]);
+  if (b.status === 'rejected') console.error('Livsmedelsverket:', b.reason.message);
+  if (a.status === 'rejected' && !(b.value && b.value.length)) throw a.reason;
+  return [...(a.value || []), ...(b.value || [])];
+}
+async function searchOff(q) {
   q = String(q || '').trim().slice(0, 80); if (q.length < 2) throw new Friendly('Skriv vad du letar efter.');
   const key = q.toLowerCase(); if (cache.has(key)) return cache.get(key);
   const code = /^\d{8,14}$/.test(q.replace(/\s/g, '')) ? q.replace(/\s/g, '') : '';

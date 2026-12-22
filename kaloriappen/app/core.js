@@ -773,6 +773,23 @@
     for (let i = s.log.length - 1; i >= 0 && out.length < n; i--) { const l = s.log[i]; if (!l.meal && !seen.has(l.n)) { seen.add(l.n); out.push({ n: l.n, kcal: l.kcal, p: l.p, k: l.k || 0, f: l.f || 0 }); } }
     return out;
   }
+  /* Gissar avdelning och hållbarhet utifrån namnet och databasens kategorier */
+  function shelfGuess(name, cats = '') {
+    const t = ascii(name), c = String(cats), is = re => re.test(t);
+    if (/frozen/.test(c) || is(/fryst|pommes|glass\b|fiskpinn|kycklingpinn|nuggets|wokmix/)) return { sec: 'Frys', shelf: 270 };
+    if (is(/kokosmjolk|jordnotssmor|kondenserad|buljong|torkad|konserv|pulver|sylt|soja|sas\b|kex|chips|notter|mandel|musli|granola|gryn|mjol\b|socker|olja|krydd|bonor|linser|majs|passerad|krossad/)) return { sec: 'Skafferi', shelf: 180 };
+    if (is(/brod|tortilla|bagel|bulle|limpa|pita|toast/)) return { sec: 'Bröd', shelf: 6 };
+    if (is(/korv|skinka|bacon|salami|kottbull|pastej|rokt|gravad|kalkonpalagg/)) return { sec: 'Kött, fisk och chark', shelf: 14 };
+    if (is(/kyckling|kott|fars|flask|biff|entrecote|notk|kalkon|lamm|\blax|torsk|sej|fisk|rak(a|or)|filé|kotlett/)) return { sec: 'Kött, fisk och chark', shelf: 3 };
+    if (is(/mjolk|yoghurt|kvarg|\w*ost(en)?\b|gradde|keso|smor|\bfil\b|agg\b|creme|skyr|juice/) || /dairies|milk|cheeses|yogurts/.test(c)) return { sec: 'Mejeri och ägg', shelf: 14 };
+    if (is(/banan|apple|paron|druv|bar\b|apelsin|citron|mango|tomat|gurka|sallad|paprika|\blok|potatis|morot|broccoli|blomkal|\bkal\b|avokado|spenat|squash|svamp|champinjon|melon|kiwi|ananas/) || /fresh-(fruits|vegetables)/.test(c)) return { sec: 'Frukt och grönt', shelf: 7 };
+    return { sec: 'Skafferi', shelf: 180 };
+  }
+  /* Livsmedelsverkets värden per 100 g */
+  function generic(name, list) {
+    const v = (re, u) => { const x = (list || []).find(y => re.test(y.namn) && (!u || y.enhet === u)); return x && isFinite(Number(x.varde)) ? Number(x.varde) : null; }, kcal = v(/^Energi/, 'kcal');
+    return kcal == null ? null : { n: name, kcal: Math.round(kcal), p: r1(v(/^Protein$/) || 0), k: r1(v(/^Kolhydrater/) || 0), f: r1(v(/^Fett, totalt/) || 0), amount: 100, guess: true, u: 'g', pack: 0, serv: 0, ...shelfGuess(name), src: 'Livsmedelsverket' };
+  }
   /* Produkt från Open Food Facts till appens format */
   function product(h) {
     const x = h && h.nutriments || {}, kcal = Number(x['energy-kcal_100g'] ?? x['energy-kj_100g'] / 4.184), p = Number(x.proteins_100g || 0);
@@ -782,7 +799,7 @@
     const q = String(h.quantity || ''), m = q.match(/^\s*(\d+(?:[.,]\d+)?)\s*(kg|g|cl|dl|ml|l)\b/i);
     const pack = m ? parseFloat(m[1].replace(',', '.')) * { kg: 1000, g: 1, cl: 10, dl: 100, ml: 1, l: 1000 }[m[2].toLowerCase()] : 0, serv = Number(h.serving_quantity) || 0;
     const amount = serv > 0 && serv <= 1500 ? serv : pack > 0 && pack <= 500 ? pack : 100;
-    return { n: (brand && !name.toLowerCase().includes(brand.toLowerCase()) ? brand[0].toUpperCase() + brand.slice(1) + ' ' : '') + name, kcal: Math.round(kcal), p: r1(isFinite(p) ? p : 0), k: r1(Number(x.carbohydrates_100g) || 0), f: r1(Number(x.fat_100g) || 0), amount: Math.round(amount), guess: amount === 100 && !serv, u: /l$/i.test(m ? m[2] : '') ? 'ml' : 'g' };
+    return { n: (brand && !name.toLowerCase().includes(brand.toLowerCase()) ? brand[0].toUpperCase() + brand.slice(1) + ' ' : '') + name, kcal: Math.round(kcal), p: r1(isFinite(p) ? p : 0), k: r1(Number(x.carbohydrates_100g) || 0), f: r1(Number(x.fat_100g) || 0), amount: Math.round(amount), guess: amount === 100 && !serv, u: /l$/i.test(m ? m[2] : '') ? 'ml' : 'g', pack: Math.round(pack) || 0, serv: serv > 0 && serv <= 1500 ? r1(serv) : 0, ...shelfGuess(name, [].concat(h.categories_tags || []).join(' ')), src: 'Open Food Facts' };
   }
 
   /* Ligger man efter? Används för påminnelser */
@@ -792,5 +809,5 @@
     return Math.round(should - t.eaten);
   }
 
-  return { SECTIONS, TYPES, SLOTS, PRIO, initial, act, buy, today, suggest, plan, needs, expiring, stock, calc, usable, score, context, maintenance, calcGoal, proteinGoal, weightAdvice, fmtQty, packText, listText, findIng, behind, dayOf, hourOf, addDays, diffDays, iso, parse, slotAt, addToList, uid, recent, product, upgrade, goalFor, baseFor, heavyDay, typical, burned, bmr, lifts, liftSummary, paused, passTime, usualPass, passFood, quick, cookable, packFor, sleepStats, toH, toT, fatGoal, carbGoal, makeMenu, menuDays, options, history, forecast, findLoose, findMeal, ascii };
+  return { SECTIONS, TYPES, SLOTS, PRIO, initial, act, buy, today, suggest, plan, needs, expiring, stock, calc, usable, score, context, maintenance, calcGoal, proteinGoal, weightAdvice, fmtQty, packText, listText, findIng, behind, dayOf, hourOf, addDays, diffDays, iso, parse, slotAt, addToList, uid, recent, product, generic, shelfGuess, upgrade, goalFor, baseFor, heavyDay, typical, burned, bmr, lifts, liftSummary, paused, passTime, usualPass, passFood, quick, cookable, packFor, sleepStats, toH, toT, fatGoal, carbGoal, makeMenu, menuDays, options, history, forecast, findLoose, findMeal, ascii };
 });
