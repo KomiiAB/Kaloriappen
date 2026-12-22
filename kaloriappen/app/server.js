@@ -253,18 +253,30 @@ async function generate(instructions, structure, image) {
   finally { if (file) fs.rm(file, { force: true }, () => {}); }
 }
 const lim = (v, max) => Math.min(max, Math.max(0, Math.round(Number(v) || 0)));
+/* AI:n delar upp maten i delar med gram och värden per 100 g. Appen räknar själv och ser till att vikten stämmer. */
 function meal(d, q) {
-  const kcal = Math.round(Number(d.kcal)); if (!(kcal > 0 && kcal <= 5000)) throw new Friendly('AI:n kunde inte uppskatta det. Beskriv mängden lite tydligare.');
-  return { n: String(d.namn || q).slice(0, 80), kcal, p: lim(d.protein, 400), k: lim(d.kolhydrater, 900), f: lim(d.fett, 400), note: String(d.antagande || '').slice(0, 300) };
+  const x = v => { const n = parseFloat(String(v ?? '').replace(',', '.').replace(/[^\d.]/g, '')); return isFinite(n) ? n : NaN; }, parts = [];
+  for (const l of String(d.delar || '').split(/\n|;/)) { const [n, ...v] = l.split('|').map(y => y.trim()), [g, kcal, p, k, f] = v.map(x); if (n && g > 0 && g <= 3000 && kcal >= 0 && kcal <= 950 && p <= 100 && k <= 100 && f <= 100) parts.push({ n: n.slice(0, 40), g, kcal, p, k, f }); }
+  let net = x(d.vikt); if (!(net >= 20 && net <= 3000)) net = 0;
+  let kcal, p, k, f; const sum = parts.reduce((a, y) => a + y.g, 0);
+  if (parts.length) {
+    if (net) for (const y of parts) y.g = y.g * net / sum; const tot = m => parts.reduce((a, y) => a + y.g * y[m] / 100, 0);
+    kcal = Math.round(tot('kcal')); p = Math.round(tot('p')); k = Math.round(tot('k')); f = Math.round(tot('f'));
+  } else { kcal = Math.round(Number(d.kcal)); p = lim(d.protein, 400); k = lim(d.kolhydrater, 900); f = lim(d.fett, 400); }
+  if (!(kcal > 0 && kcal <= 5000)) throw new Friendly('AI:n kunde inte uppskatta det. Beskriv mängden lite tydligare.');
+  const bb = /^\d{4}-\d\d-\d\d$/.test(d.bast_fore || '') && !isNaN(new Date(d.bast_fore)) ? d.bast_fore : '';
+  return { n: String(d.namn || q).slice(0, 80), kcal, p, k, f, note: String(d.antagande || '').slice(0, 300), weight: net || (parts.length ? Math.round(sum) : 0), label: !!net, declared: /^ja/i.test(d.naringsvarde_pa_etikett || ''), bb, parts: parts.map(y => ({ n: y.n, g: Math.round(y.g), kcal: Math.round(y.g * y.kcal / 100) })) };
 }
-const MEAL = { namn: fld('Kort namn på det som åts, högst 50 tecken', txt), ...NUT, antagande: fld('En kort mening om vilken mängd du räknade med', txt) };
+const PARTS = fld('Matens delar, en per rad, i formen: namn | gram | kcal per 100 g | gram protein per 100 g | gram kolhydrater per 100 g | gram fett per 100 g', { text: { multiline: true } });
+const MEAL = { namn: fld('Kort namn på det som åts, högst 50 tecken', txt), delar: PARTS, ...NUT, antagande: fld('En kort mening om vilken mängd du räknade med', txt) };
+const LABEL = { ...MEAL, vikt: fld('Nettovikten i gram som står på etiketten, 0 om ingen vikt syns', numb(5000)), naringsvarde_pa_etikett: fld('Ja om en näringsdeklaration går att läsa på bilden, annars nej', txt), bast_fore: fld('Bäst före-datum från etiketten i formen ÅÅÅÅ-MM-DD, tomt om det inte syns', txt) };
 async function ask(q) {
   q = String(q || '').trim().slice(0, 400); if (q.length < 2) throw new Friendly('Beskriv vad du har ätit.');
   return meal(await generate('Uppskatta kalorier och näring för det en person i Sverige har ätit eller druckit. Räkna totalt för hela mängden. Utgå från svenska produkter och normala svenska portioner eller förpackningar om mängden inte anges.' + RULE + '\n---\n' + q + '\n---', MEAL), q);
 }
 async function photo({ kind, img, q }) {
   const image = Buffer.from(String(img || ''), 'base64'); if (image.length < 500 || image[0] !== 0xff || image[1] !== 0xd8) throw new Friendly('Bilden gick inte att läsa. Ta en ny.');
-  if (kind === 'food') return meal(await generate('Bilden visar mat eller dryck. Uppskatta kalorier och näring för allt som syns, tänkt att ätas av en person. Använd tallrik, bestick och förpackningar för att bedöma storleken, och räkna med synligt fett och sås.' + (q ? ' Personen säger också:\n---\n' + String(q).slice(0, 300) + '\n---' : '') + RULE, MEAL, image), 'Mat från bild');
+  if (kind === 'food') return meal(await generate('Bilden visar mat, dryck eller en etikett. Räkna ut kalorier och näring för hela innehållet, tänkt att ätas av en person. Syns en etikett eller förpackning gäller den före hur maten ser ut: 1) Läs nettovikten, och tänk på att 0.392 kg är 392 gram. 2) Finns en näringsdeklaration, använd dess värden per 100 g exakt och skriv hela rätten som en enda del med nettovikten. 3) Finns ingen näringsdeklaration, dela upp rätten i sina huvuddelar från ingrediensförteckningen. Använd de procentsatser som står, till exempel 32 % fisk av 392 g = 125 g, och fördela resten rimligt, i fallande ordning. Delarnas gram ska tillsammans bli nettovikten. Räkna med grädde, smör, olja och panering. Finns ingen etikett, bedöm storleken med tallrik och bestick. Datum på svenska etiketter skrivs dag.månad.år.' + (q ? ' Personen säger också:\n---\n' + String(q).slice(0, 300) + '\n---' : '') + RULE, LABEL, image), 'Mat från bild');
   const d = await generate('Bilden visar ett matkvitto från en svensk butik. Lista bara mat och dryck, en vara per rad, i formen: namn | antal köpta | mängd per förpackning med enhet g, ml eller st. Skriv ut förkortade namn. Vet du inte mängden, skriv ?. Hoppa över pant, rabatter, påsar och annat som inte är mat.' + RULE, { varor: fld('Raderna, åtskilda med radbrytning', { text: { multiline: true } }) }, image);
   const out = [];
   for (const line of String(d.varor || '').split(/\n|;/).slice(0, 80)) {

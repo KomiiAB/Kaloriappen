@@ -640,6 +640,11 @@
       for (const g in c.items) take(s.pantry, g, c.items[g] * n, day);
       s.boxes.push({ id: uid(s), meal: a.meal, n: m.n, left: n, kcal: c.kcal, p: c.p, k: c.k, f: c.f, cooked: day, bb: addDays(day, a.frys ? 90 : 3), frys: !!a.frys });
     },
+    /* Köpt färdigmat eller annat som sparas till senare */
+    boxAdd(s, a, now) {
+      const day = dayOf(now), n = text(a.n, 'Namn'), left = Math.round(num(a.antal || 1, 1, 20, 'Antal')), bb = isDate(a.bb) ? a.bb : addDays(day, 3);
+      s.boxes.push({ id: uid(s), meal: null, n, left, kcal: Math.round(num(a.kcal, 1, 5000, 'Kalorier')), p: Math.round(num(a.p || 0, 0, 400, 'Protein')), k: Math.round(num(a.k || 0, 0, 900, 'Kolhydrater')), f: Math.round(num(a.f || 0, 0, 400, 'Fett')), cooked: day, bb, frys: false, kopt: true });
+    },
     boxEat(s, a, now) {
       const b = byId(s.boxes, a.id), t = today(s, now), { left, ...copy } = b;
       s.log.push({ id: uid(s), day: t.day, ts: +new Date(now), slot: slotAt(t.h).id, meal: b.meal, n: b.n, t: 'mat', portion: 1, kcal: b.kcal, p: b.p, k: b.k, f: b.f, taken: [], box: copy });

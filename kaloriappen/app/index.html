@@ -22,7 +22,9 @@ button.t{background:none;color:var(--ink);padding:8px;text-decoration:underline;
 :focus-visible{outline:3px solid var(--red);outline-offset:2px}
 input,select,textarea{width:100%;min-height:46px;font-size:16px;padding:9px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg)}
 input[type=checkbox]{width:24px;height:24px;min-height:0;accent-color:var(--red);flex:none;margin:0}
-label{display:grid;gap:4px;font-size:14.5px;font-weight:500}
+input[type=time],input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left}
+input::-webkit-date-and-time-value{text-align:left}
+label{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;font-size:14.5px;font-weight:500}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .wrap{max-width:760px;margin:auto;padding:0 18px}
 #sc{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}main.wrap{padding-bottom:36px}section{padding:26px 0 0}
@@ -380,11 +382,11 @@ async function onPhoto(kind,file){
   const box=$('#res'),id=++ask,say=m=>{if(id===ask&&box.isConnected)box.innerHTML='<p>'+esc(m)+'</p>'};
   if(DEMO&&kind!=='code')return say('Bilder tolkas i den installerade appen.');
   try{
-    if(kind==='code'){say('Läser streckkoden …');const c=await Barcode.fromFile(file);if(id!==ask)return;if(!c)return say('Hittade ingen streckkod. Håll telefonen rakt och låt koden fylla halva bilden, eller skriv siffrorna.');const raw=$('#iq');(raw||$('#fq')).value=c;const r=await look('search',c,'Söker '+c+' …');if(!r)return;if(r[0]){if(raw)ingPick(r[0]);else{hits=r;logForm(null,r[0])}}else $('#res').innerHTML='<p>'+c+' finns inte i databasen. Sök på namnet eller fota maten.</p>';return}
+    if(kind==='code'){say('Läser streckkoden …');const c=await Barcode.fromFile(file);if(id!==ask)return;if(!c)return say('Hittade ingen streckkod. Håll telefonen rakt och låt koden fylla halva bilden, eller skriv siffrorna.');const raw=$('#iq');(raw||$('#fq')).value=c;const r=await look('search',c,'Söker '+c+' …');if(!r)return;if(!r[0]&&/^2\d{12}$/.test(c)){$('#res').innerHTML='<p>Koden är butikens egen och innehåller bara priset, så den finns inte i någon databas. Fota etiketten i stället.</p>';return}if(r[0]){if(raw)ingPick(r[0]);else{hits=r;logForm(null,r[0])}}else $('#res').innerHTML='<p>'+c+' finns inte i databasen. Sök på namnet eller fota maten.</p>';return}
     say(kind==='food'?'AI:n tittar på maten …':'AI:n läser kvittot …');
     const q=kind==='food'?$('#fq').value:'',img=await shrink(file),r=await fetch('api/photo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,img,q})}),j=await r.json();
     if(id!==ask||!$('#dlg').open)return;if(!r.ok)return say(j.error);
-    if(kind==='food')return logForm({...j.r,note:(j.r.note?j.r.note+' ':'')+'Uppskattat från bilden, ändra om det inte stämmer.'});
+    if(kind==='food')return aiForm(j.r,1);
     const ok=j.r.filter(x=>x.ing),no=j.r.filter(x=>!x.ing);rc=ok;
     box.innerHTML=(ok.length?`<form data-form="receipt">${ok.map((x,i)=>`<div class="li"><input type="checkbox" checked id="rk${i}" name="rk${i}" aria-label="Lägg in ${esc(S.ing[x.ing].n)}"><label class="g" for="rk${i}" style="gap:0"><h3>${esc(S.ing[x.ing].n)}</h3><span class="s">${esc(x.name)}</span></label><input style="width:92px" name="rv${i}" id="rv${i}" inputmode="decimal" value="${dec(x.q)}" aria-label="Mängd"><span style="width:22px">${S.ing[x.ing].u}</span></div>`).join('')}<button>Lägg in under Hemma</button></form>`:'<p>Inget på kvittot matchar dina råvaror.</p>')+(no.length?`<p class="s" style="margin-top:12px">Inte med, för att de inte finns som råvaror: ${esc(no.map(x=>x.name).join(', '))}.</p>`:'');
   }catch(e){say('Bilden gick inte att läsa eller skicka. Försök igen.')}
@@ -398,9 +400,17 @@ async function look(path,q,wait){
   try{const r=await fetch('api/'+path+'?q='+encodeURIComponent(q)),j=await r.json();if(id!==ask||!$('#dlg').open)return null;if(!r.ok){show(j.error);return null}return j.r}
   catch(e){show('Ingen kontakt med appen. Försök igen.');return null}
 }
+/* AI-svar: med vikt går mängden att ändra, och delarna visas så att man ser vad som räknats */
+function aiForm(r,img){
+  const how=r.declared?'Värdena är lästa från näringsdeklarationen.':r.label?`Etiketten saknar näringsvärden, så de är uppskattade från ingredienserna och vikten, ${r.weight} g.`:img?'Uppskattat från bilden, ändra om det inte stämmer.':'Uppskattat av AI, ändra om det inte stämmer.';
+  if(!r.weight)return logForm({...r,note:(r.note?r.note+' ':'')+how});
+  const q=100/r.weight;logForm(null,{n:r.n,kcal:r.kcal*q,p:r.p*q,k:r.k*q,f:r.f*q,amount:r.weight,u:'g',info:(r.label?'':r.note?r.note+' ':'')+how,parts:r.parts,bb:r.bb});
+}
+let lbb='';
 function logForm(x,p){
+  lbb=(p||x).bb||'';
   ask++;const at=m=>p?p[m]*p.amount/100:x[m]??'',num=(id,m,l)=>`<label>${l}<input id="${id}" name="${m}" inputmode="numeric" value="${at(m)===''?'':Math.round(at(m))}"></label>`;
-  open(`<h2 id="dt">Logga</h2>${p?`<p class="s">${p.kcal} kcal och ${dec(p.p)} g protein per 100 ${p.u}, från ${esc(p.src||'Open Food Facts')}.${p.guess?' Mängden är inte känd, så fyll i den.':''}</p>`:x.note?`<p>${esc(x.note)}</p>`:''}<form data-form="free"><label>Vad<input id="fn" name="n" value="${esc(p?p.n:x.n)}"></label>${p?`<label>Mängd i ${p.u}<input id="fa" inputmode="decimal" value="${p.amount}"></label>`:''}<div class="two">${num('fk','kcal','Kalorier')}${num('fp','p','Protein, g')}${num('fkh','k','Kolhydrater, g')}${num('ff','f','Fett, g')}</div><label>Klockan, om det var tidigare<input id="ft" name="at" type="time"></label><div class="row"><button>Logga</button><button type="button" class="q" data-do="free">Tillbaka</button>${X}</div></form>`);
+  open(`<h2 id="dt">Logga</h2>${p?.info?`<p>${esc(p.info)}</p>${p.parts?.length>1?`<div>${p.parts.map(y=>`<div class="li"><span class="g">${esc(y.n)}</span><span class="s">${y.g} g</span><b class="n" style="width:76px;text-align:right">${nf(y.kcal)} kcal</b></div>`).join('')}</div>`:''}`:p?`<p class="s">${p.kcal} kcal och ${dec(p.p)} g protein per 100 ${p.u}, från ${esc(p.src||'Open Food Facts')}.${p.guess?' Mängden är inte känd, så fyll i den.':''}</p>`:x.note?`<p>${esc(x.note)}</p>`:''}<form data-form="free"><label>Vad<input id="fn" name="n" value="${esc(p?p.n:x.n)}"></label>${p?`<label>Mängd i ${p.u}<input id="fa" inputmode="decimal" value="${p.amount}"></label>`:''}<div class="two">${num('fk','kcal','Kalorier')}${num('fp','p','Protein, g')}${num('fkh','k','Kolhydrater, g')}${num('ff','f','Fett, g')}</div><label>Klockan, om det var tidigare<input id="ft" name="at" type="time"></label><div class="row wrapf"><button>Logga</button><button type="button" class="q" data-do="later">Spara till senare</button><button type="button" class="q" data-do="free">Tillbaka</button>${X}</div></form>`);
   if(p)$('#fa').oninput=e=>{const q=parseFloat(e.target.value.replace(',','.'));if(q>0){for(const[i,m]of[['#fk','kcal'],['#fp','p'],['#fkh','k'],['#ff','f']])$(i).value=Math.round(p[m]*q/100)}};
 }
 const DO={
@@ -408,11 +418,11 @@ const DO={
   meal(d){mealDlg(d.id,+d.p)},
   async eat(d){if(await act('eat',{meal:d.id,portion:+d.p},null)){close();tab='idag';render();$('#sc').scrollTop=0;const l=S.log[S.log.length-1];toast(nf(l.kcal)+' kcal loggat',()=>act('uneat',{id:l.id}))}},
   uneat(d){act('uneat',{id:d.id},'Borttaget, varorna är tillbaka under Hemma')},
-  free(){const r=C.recent(S),yd=C.addDays(C.dayOf(now()),-1),yl=S.log.filter(l=>l.day===yd);ask++;open(`<h2 id="dt">Vad har du ätit eller druckit?</h2><form data-form="find"><input id="fq" name="q" placeholder="Till exempel drickkvarg" aria-label="Sök mat eller dryck" autocomplete="off"><div class="row wrapf"><button>Sök</button><label class="file">Skanna streckkod<input type="file" id="scan" accept="image/*" capture="environment" data-ph="code"></label><label class="file">Fota maten<input type="file" id="food" accept="image/*" data-ph="food"></label><button type="button" class="q" data-do="ai">Fråga AI</button><button type="button" class="q" data-do="manual">Skriv själv</button></div></form><div id="res" aria-live="polite">${r.length?'<p class="s">Loggat tidigare</p>'+r.map(x=>hit(x.n,nf(x.kcal)+' kcal','again',x)).join(''):'<p class="s">Sök efter varan, eller beskriv en hel måltid för AI:n, till exempel ”kebabrulle och en burk cola”.</p>'}${yl.length?`<div class="row" style="padding-top:14px"><p class="g"><b>I går</b></p><button class="q" data-do="cpall">Logga hela dagen</button></div>${yl.map(l=>hit(l.n,C.SLOTS.find(x=>x.id===l.slot).namn+', '+nf(l.kcal)+' kcal','cp1',{id:l.id})).join('')}`:''}</div>${X}`)},
+  free(){const r=C.recent(S),yd=C.addDays(C.dayOf(now()),-1),yl=S.log.filter(l=>l.day===yd);ask++;open(`<h2 id="dt">Vad har du ätit eller druckit?</h2><form data-form="find"><input id="fq" name="q" placeholder="Till exempel drickkvarg" aria-label="Sök mat eller dryck" autocomplete="off"><div class="row wrapf"><button>Sök</button><label class="file">Skanna streckkod<input type="file" id="scan" accept="image/*" capture="environment" data-ph="code"></label><label class="file">Fota mat eller etikett<input type="file" id="food" accept="image/*" data-ph="food"></label><button type="button" class="q" data-do="ai">Fråga AI</button><button type="button" class="q" data-do="manual">Skriv själv</button></div></form><div id="res" aria-live="polite">${r.length?'<p class="s">Loggat tidigare</p>'+r.map(x=>hit(x.n,nf(x.kcal)+' kcal','again',x)).join(''):'<p class="s">Sök efter varan, eller beskriv en hel måltid för AI:n, till exempel ”kebabrulle och en burk cola”.</p>'}${yl.length?`<div class="row" style="padding-top:14px"><p class="g"><b>I går</b></p><button class="q" data-do="cpall">Logga hela dagen</button></div>${yl.map(l=>hit(l.n,C.SLOTS.find(x=>x.id===l.slot).namn+', '+nf(l.kcal)+' kcal','cp1',{id:l.id})).join('')}`:''}</div>${X}`)},
   manual(){logForm({n:$('#fq')?.value||'',kcal:'',p:'',k:'',f:'',note:''})},
   again(d){logForm({n:d.n,kcal:+d.kcal,p:+d.p,k:+d.k||0,f:+d.f||0,note:''})},
   pick(d){logForm(null,hits[+d.i])},
-  async ai(){const q=$('#fq').value.trim();if(!q)return toast('Beskriv vad du har ätit först');const r=await look('ai',q,'AI:n räknar …');if(r)logForm({...r,note:(r.note?r.note+' ':'')+'Uppskattat av AI, ändra om det inte stämmer.'})},
+  async ai(){const q=$('#fq').value.trim();if(!q)return toast('Beskriv vad du har ätit först');const r=await look('ai',q,'AI:n räknar …');if(r)aiForm(r,0)},
   async missing(d){const c=C.calc(S,S.meals[d.id],+d.p),day=C.dayOf(now()),items=Object.entries(c.items).map(([g,q])=>({ing:g,q:q-C.stock(S.pantry,g,day),prio:1})).filter(x=>x.q>.05&&!S.list.some(l=>!l.done&&l.ing===x.ing));if(!items.length)return toast('Allt som saknas står redan på listan');if(await act('listAddMany',{items})){close();toast('Tillagt på inköpslistan')}},
   toss(d){act('pantryRemove',{id:d.id},'Borttaget från Hemma')},
   freeze(d){const b=S.pantry.find(x=>x.id===d.id);act('pantrySet',{id:d.id,q:b.q,bb:C.addDays(C.dayOf(now()),90)},'Infryst, håller i ungefär tre månader');close()},
@@ -428,6 +438,7 @@ const DO={
   mode(){act('settings',{lage:isDark()?'ljust':'morkt'})},
   async simp(d){const had=new Set(S.log.map(l=>l.id));if(!await act(d.box?'boxEat':'eat',d.box?{id:d.box}:{meal:d.id,portion:+d.p}))return;if(d.side)await act('eat',{meal:d.side,portion:1});const ids=S.log.filter(l=>!had.has(l.id)).map(l=>l.id);toast('Loggat',()=>act('uneatMany',{ids}))},
   nohung(){const l=C.suggest(S,now(),'inte').list;open(`<h2 id="dt">Drick något i stället</h2><p class="s">Att dricka är lättare när hungern saknas.</p><div>${l.slice(0,6).map(x=>hit(x.meal.n,miss(x),'meal',{id:x.id,p:x.portion})).join('')}</div>${X}`)},
+  later(){const f=Object.fromEntries(new FormData($('[data-form=free]')));if(!f.n.trim()||!(parseFloat(f.kcal)>0))return toast('Fyll i namn och kalorier först');lat=f;open(`<h2 id="dt">Spara till senare</h2><p>${esc(f.n)}, ${esc(f.kcal)} kcal per låda. Den hamnar bland dina matlådor och räknas in i planen.</p><form data-form="later"><div class="two"><label>Antal<input id="la" name="antal" inputmode="numeric" value="1"></label><label>Bäst före<input id="lb" name="bb" type="date" value="${esc(lbb||C.addDays(C.dayOf(now()),3))}"></label></div><div class="row"><button>Spara</button>${X}</div></form>`)},
   passdlg(){const t=C.today(S,now()),v=C.passTime(S,t.day)||S.settings.passtid||'17:00';open(`<h2 id="dt">När tänker du träna i dag?</h2><form data-form="pass"><label>Tid<input id="ptid" name="tid" type="time" value="${esc(v)}" required></label><div class="row wrapf"><button>Spara tid</button><button type="button" class="q" data-do="rest">Jag vilar i dag</button>${X}</div></form>`)},
   async rest(){if(await act('pass',{tid:'vila'}))close()},
   pack(d){act('pack',{day:d.day},'Packat och klart',()=>act('unpack',{day:d.day}))},unpack(d){act('unpack',{day:d.day})},
@@ -452,7 +463,7 @@ const DO={
   async boxeat(d){if(await act('boxEat',{id:d.id})){close();const l=S.log[S.log.length-1];toast(nf(l.kcal)+' kcal loggat',()=>act('uneat',{id:l.id}))}},
   boxdel(d){act('boxRemove',{id:d.id},'Matlådorna är borttagna');close()},
   async boxice(d){if(await act('boxFreeze',{id:d.id}))close()},
-  box(d){const b=S.boxes.find(x=>x.id===d.id);if(!b)return;open(`<h2 id="dt">${esc(b.n)}</h2><p>${b.left} lådor kvar. ${nf(b.kcal)} kcal och ${b.p} g protein per låda.</p><p class="s">Lagad ${esc(b.cooked)}, ät senast ${esc(b.bb)}.</p><div class="row wrapf"><button data-do="boxeat" data-id="${esc(b.id)}">Jag åt en</button><button class="q" data-do="boxice" data-id="${esc(b.id)}">${b.frys?'Tina, ät inom ett dygn':'Frys in'}</button><button class="q" data-do="boxdel" data-id="${esc(b.id)}">Ta bort alla</button>${X}</div>`)},
+  box(d){const b=S.boxes.find(x=>x.id===d.id);if(!b)return;open(`<h2 id="dt">${esc(b.n)}</h2><p>${b.left} lådor kvar. ${nf(b.kcal)} kcal och ${b.p} g protein per låda.</p><p class="s">${b.kopt?'Köpt':'Lagad'} ${esc(b.cooked)}, ät senast ${esc(b.bb)}.</p><div class="row wrapf"><button data-do="boxeat" data-id="${esc(b.id)}">Jag åt en</button><button class="q" data-do="boxice" data-id="${esc(b.id)}">${b.frys?'Tina, ät inom ett dygn':'Frys in'}</button><button class="q" data-do="boxdel" data-id="${esc(b.id)}">Ta bort alla</button>${X}</div>`)},
   rlink(){ask++;open(`<h2 id="dt">Recept från länk</h2><form data-form="rlink"><input id="rl" name="u" inputmode="url" autocapitalize="off" placeholder="Klistra in länken" aria-label="Länk till receptet"><div class="row"><button>Hämta recept</button>${X}</div></form><div id="res" aria-live="polite"></div>`)},
   snew(){ask++;open(`<h2 id="dt">Ny shake med AI</h2><p>AI:n använder det du har under Hemma.</p><form data-form="snew"><input id="sw" name="w" placeholder="Önskemål, till exempel choklad" aria-label="Önskemål"><div class="row"><button>Hitta på en shake</button>${X}</div></form><div id="res" aria-live="polite"></div>`)},
   gone(d){act('pantryRemove',{id:d.id},'Borttaget från Hemma');close()},
@@ -469,7 +480,7 @@ const DO={
   reset(){open(`<h2 id="dt">Börja om?</h2><p>Loggen, listan, vikten, det som finns hemma och dina egna rätter tas bort. Ditt kalorimål behålls. Det går inte att ångra.</p><div class="row"><button data-do="resetok">Ta bort allt</button>${X}</div>`)},
   async resetok(){if(await act('reset',{})){close();tab='mat';render();$('#sc').scrollTop=0;toast('Klart. Börja med att kryssa i det du brukar äta.')}}
 };
-const swaps={};
+const swaps={};let lat=null;
 async function copy(a){const had=new Set(S.log.map(l=>l.id));if(!await act('copy',a))return;const ids=S.log.filter(l=>!had.has(l.id)).map(l=>l.id),k=S.log.filter(l=>ids.includes(l.id)).reduce((x,l)=>x+l.kcal,0);close();toast(nf(k)+' kcal loggat',()=>act('uneatMany',{ids}))}
 const times=x=>String(x||'').split(',').map(y=>y.trim().replace('.',':').replace(/^(\d):/,'0$1:'));
 const FORM={
@@ -477,6 +488,7 @@ const FORM={
   snew:async f=>{const r=await look('shake',f.w,'AI:n funderar …');if(r)newMeal(r,'shake')},
   cook:async(f,d)=>{if(await act('boxCook',{meal:d.id,portion:+d.p,n:f.n,frys:!!f.frys})){close();tab='idag';render();toast('Lådorna finns under I dag')}},
   receipt:async f=>{const items=rc.map((x,i)=>({ing:x.ing,q:f['rv'+i],on:f['rk'+i]})).filter(x=>x.on);if(!items.length)return toast('Kryssa i minst en vara');if(await act('pantryAddMany',{items})){close();toast(items.length+' varor inlagda, och avbockade på listan')}},
+  later:async f=>{if(await act('boxAdd',{...lat,...f})){close();toast('Sparad bland matlådorna under I dag')}},
   pass:async f=>{if(await act('pass',{tid:f.tid}))close()},
   job:f=>act('settings',{matsack:!!f.matsack,jobb:[0,1,2,3,4,5,6].filter(d=>f['j'+d]),jobbfran:f.jobbfran,jobbtill:f.jobbtill,packtid:f.packtid},'Jobbtiderna är sparade'),
   paus:f=>act('paus',{till:f.till},'Pausen är igång',()=>act('paus',{av:1})),

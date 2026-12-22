@@ -1,5 +1,12 @@
 # Ändringar
 
+## 2.4.1
+
+- Fota etiketten på färdigmat: vikten, näringsvärdena eller ingredienserna läses av och ligger till grund för kalorierna
+- Se vilka delar som räknats, och ändra vikten om du bara åt en del
+- Spara köpt mat till senare bland matlådorna, med bäst före från etiketten
+- Rättat: tidsfältet gick utanför kanten på iPhone
+
 ## 2.4.0
 
 - Sök råvaror i Livsmedelsverkets databas och Open Food Facts när du lägger till en ingrediens eller råvara
