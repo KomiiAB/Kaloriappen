@@ -31,7 +31,9 @@ async function items(force) {
   cache = { at: Date.now(), id, items: ((r.service_response[id] || {}).items || []).map(x => ({ uid: x.uid, n: x.summary, done: x.status === 'completed' })) }; return cache.items;
 }
 const top = () => Object.entries(s.hist).sort((a, b) => b[1].c - a[1].c || b[1].t - a[1].t).slice(0, 60).map(([k, h]) => ({ k, n: h.n }));
-const view = async force => { const it = await items(force), back = {}; for (const c in s.ids) back[s.ids[c]] = c; return { items: it.map(x => back[x.uid] ? { ...x, cid: back[x.uid] } : x), list: listId(), lists, own: s.own, hist: top(), kalori, slug }; };
+let seen = 0;
+/* Är Kaloriappen inte kopplad till samma lista kollas det oftare, så att varningen försvinner direkt */
+const view = async force => { if (kalori && kalori.lista !== listId() && Date.now() - seen > 4000) { seen = Date.now(); await discover(); } const it = await items(force), back = {}; for (const c in s.ids) back[s.ids[c]] = c; return { items: it.map(x => back[x.uid] ? { ...x, cid: back[x.uid] } : x), list: listId(), lists, own: s.own, hist: top(), kalori, slug }; };
 
 const str = (v, max = 80) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
 async function run(o) {
