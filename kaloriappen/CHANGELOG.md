@@ -1,5 +1,10 @@
 # Ändringar
 
+## 2.5.1
+
+- Fungerar ihop med den nya appen Handla
+- Tar du bort en bock eller ändrar mängden i Home Assistants lista följer det med hit
+
 ## 2.5.0
 
 - Ändra flera recept på en gång med egna ord, till exempel "alla shakes ska ha min gainer i stället för proteinpulver"

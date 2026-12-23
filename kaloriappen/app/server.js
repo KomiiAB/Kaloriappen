@@ -47,6 +47,12 @@ async function discover() {
 
 /* Tvåvägssynk. Appens lista är huvudlistan, men bockar, borttagningar
    och nya varor som görs i Home Assistant följer med tillbaka. */
+/* Mängden i text som "Mjölk, 2 × 1,5 l", "mjölk 3 l" eller "2 mjölk" */
+function wanted(i, text) {
+  const t = String(text).toLowerCase().replace(i.n.toLowerCase(), ' ').replace(/\d+(?:[.,]\d+)?\s*%/g, ' '), x = t.match(/(\d+)\s*[×x]\s*(\d.*)/), a = Recipe.amount(x ? x[2] : t); if (!a || !(a.q > 0)) return 0;
+  const q = (x ? +x[1] : 1) * a.q * (a.u === 'pack' || (a.u === 'st' && i.u !== 'st') ? i.pack : 1); if (i.u === 'st' && !/^(st|pack)$/.test(a.u)) return 0;
+  return q > 0 && q <= 1e5 ? Math.round(q * 10) / 10 : 0;
+}
 async function sync() {
   const ent = state.settings.todo; if (!ent) return;
   const fetchItems = async () => ((await api('POST', '/services/todo/get_items?return_response', { entity_id: ent, status: ['needs_action', 'completed'] })).service_response[ent] || {}).items || [];
@@ -63,16 +69,23 @@ async function sync() {
     const r = remote.find(x => x.uid === l.uid);
     if (!r) { if (!l.done) { state.list = state.list.filter(x => x !== l); changed = true; } else delete l.uid; continue; }
     if (r.status === 'completed' && !l.done && !l.reopen) { Core.buy(state, l, now); changed = true; }
+    /* Bocken har varit satt i Home Assistant och är borttagen där: lägg tillbaka varan */
+    else if (r.status === 'needs_action' && l.done && l.klar) { state = Core.act(state, 'unbuy', { id: l.id }, now); const y = state.list.find(x => x.id === l.id); if (y) { delete y.reopen; delete y.klar; y.sent = r.summary; } changed = true; continue; }
+    if (r.status === 'completed' && l.done && !l.klar) { l.klar = true; changed = true; }
+    /* Texten är ändrad i Home Assistant eller Handla */
+    if (r.status === 'needs_action' && !l.done && l.sent && r.summary !== l.sent && r.summary !== Core.listText(state, l)) {
+      const id = Core.findIng(state, r.summary); if (id) { l.q = wanted(state.ing[id], r.summary) || (id === l.ing ? l.q : state.ing[id].pack); l.n = state.ing[id].n; } else { l.n = String(r.summary).slice(0, 80); l.q = 1; } l.ing = id; l.sent = r.summary; changed = true;
+    }
   }
   for (const r of remote) {
     if (r.status !== 'needs_action' || taken.has(r.uid) || state.haRemove.includes(r.uid)) continue;
     let l = state.list.find(x => !x.done && !x.uid && Core.listText(state, x) === r.summary);
     if (!l) {
       const id = Core.findIng(state, r.summary);
-      l = { id: Core.uid(state), ing: id, n: id ? state.ing[id].n : String(r.summary).slice(0, 80), q: id ? state.ing[id].pack : 1, prio: 1, done: false };
+      l = { id: Core.uid(state), ing: id, n: id ? state.ing[id].n : String(r.summary).slice(0, 80), q: id ? wanted(state.ing[id], r.summary) || state.ing[id].pack : 1, prio: 1, done: false };
       state.list.push(l);
     }
-    l.uid = r.uid; changed = true;
+    l.uid = r.uid; l.sent = r.summary; changed = true;
   }
   if (changed) save();
   /* 2. Skicka appens ändringar */
@@ -86,6 +99,7 @@ async function sync() {
     if (r.status !== want) ch.status = want;
     if (!l.done && r.summary !== name) ch.rename = name;
     if (Object.keys(ch).length) await todo('update_item', { item: l.uid, ...ch });
+    if (ch.status === 'completed') { l.klar = true; save(); } if (!l.done && l.sent !== name) { l.sent = name; save(); }
     if (l.reopen) { delete l.reopen; save(); }
   }
   if (added) {
@@ -93,7 +107,7 @@ async function sync() {
     const used = new Set(state.list.map(l => l.uid));
     for (const l of state.list) if (!l.uid && !l.done) {
       const r = remote.find(x => x.status === 'needs_action' && !used.has(x.uid) && x.summary === Core.listText(state, l));
-      if (r) { l.uid = r.uid; used.add(r.uid); }
+      if (r) { l.uid = r.uid; l.sent = r.summary; used.add(r.uid); }
     }
     save();
   }
@@ -144,7 +158,7 @@ async function sensors() {
   await set('protein', t.p, 'Protein i dag', 'mdi:food-steak', 'g', { mal: Core.proteinGoal(state.settings) });
   await set('forslag', (g.list[0] ? g.list[0].meal.n : 'Inget förslag').slice(0, 250), 'Nästa måltid', 'mdi:chef-hat', '', f(g.list[0]));
   await set('shake', (sh.list[0] ? sh.list[0].meal.n : 'Inget förslag').slice(0, 250), 'Shake om du inte är hungrig', 'mdi:blender', '', f(sh.list[0]));
-  await set('inkop', state.list.filter(l => !l.done).length, 'Varor att köpa', 'mdi:cart', 'st', { varor: state.list.filter(l => !l.done).map(l => Core.listText(state, l)) });
+  await set('inkop', state.list.filter(l => !l.done).length, 'Varor att köpa', 'mdi:cart', 'st', { varor: state.list.filter(l => !l.done).map(l => Core.listText(state, l)), lista: state.settings.todo || '' });
   await set('gar_ut', ex.length, 'Varor som snart går ut', 'mdi:clock-alert-outline', 'st', { varor: ex.map(e => e.n + ' (' + e.bb + ')') });
 }
 

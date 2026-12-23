@@ -1,0 +1,114 @@
+<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>Handla</title>
+<style>
+:root{--bg:#f2f2f7;--card:#fff;--ink:#1c1c1e;--mut:#66666e;--line:#e3e3e8;--fill:#e9e9ee;--acc:#c8420f;--on:#fff;--ok:#1f7a3d}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--ink:#f5f5f7;--mut:#a1a1a8;--line:#323236;--fill:#2c2c2f;--acc:#ff8052;--on:#1c0d06;--ok:#5fd080}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;padding:0;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.w{width:100%;max-width:640px;margin:0 auto;padding:0 16px}
+header{flex:none;padding:14px 0 12px}
+.top{display:flex;align-items:center;gap:12px}h1{font-size:30px;line-height:1.1;letter-spacing:-.02em;margin:0;flex:1}
+#left{color:var(--mut);font-variant-numeric:tabular-nums}
+.ic{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--mut)}.ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.bar{height:6px;border-radius:3px;background:var(--fill);overflow:hidden;margin:10px 0 12px}.bar i{display:block;height:100%;width:0;background:var(--ok);border-radius:3px;transition:width .3s}
+form.add{display:flex;gap:8px}input,select{width:100%;min-width:0;height:50px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:0 14px;font-size:17px}
+.b{height:50px;padding:0 18px;border-radius:14px;background:var(--acc);color:var(--on);font-weight:650;white-space:nowrap;flex:none}.b.q{background:var(--fill);color:var(--ink)}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:10px -16px 0;padding:0 16px}.chips::-webkit-scrollbar{display:none}
+.chips button{height:44px;padding:0 15px;border-radius:22px;background:var(--fill);white-space:nowrap;flex:none}
+main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(32px + env(safe-area-inset-bottom))}
+h2{font-size:15px;font-weight:650;color:var(--mut);margin:18px 4px 6px;display:flex;align-items:center;min-height:24px}h2 span{flex:1}h2 button{color:var(--acc);font-weight:650;min-height:44px;padding:0 4px;margin:-10px 0}
+ul{list-style:none;margin:0;padding:0;background:var(--card);border-radius:16px;overflow:hidden}
+li{display:flex;align-items:stretch}li+li .row{border-top:1px solid var(--line)}li+li .ic{border-top:1px solid var(--line);border-radius:0}
+.row{flex:1;min-width:0;display:flex;align-items:center;gap:14px;text-align:left;min-height:56px;padding:8px 4px 8px 14px}
+.ring{width:28px;height:28px;border-radius:50%;border:2px solid var(--mut);flex:none;display:grid;place-items:center}.ring svg{width:16px;height:16px;fill:none;stroke:var(--card);stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round;opacity:0}
+.t{min-width:0;overflow-wrap:anywhere}.t b{font-weight:550;font-size:18px;display:block}.t small{color:var(--mut);font-size:15px}
+li .ic{width:52px;height:auto}
+.done .ring{background:var(--ok);border-color:var(--ok)}.done .ring svg{opacity:1}.done .t b{color:var(--mut);text-decoration:line-through;font-weight:450}
+.note{background:var(--card);border-radius:16px;padding:14px 16px;margin:12px 0 0}.note p{margin:0}.mut{color:var(--mut)}
+.empty{text-align:center;padding:48px 24px 20px;color:var(--mut)}.empty b{display:block;color:var(--ink);font-size:20px;margin-bottom:4px}
+dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:640px;max-height:88%;background:var(--bg);color:var(--ink);border-radius:22px 22px 0 0}dialog::backdrop{background:#0009}
+.d{padding:20px 16px calc(20px + env(safe-area-inset-bottom));display:grid;gap:14px}.d h3{margin:0;font-size:21px}.d label{display:grid;gap:6px;color:var(--mut);font-size:15px}.d label>*{color:var(--ink)}.d p{margin:0}.r{display:flex;gap:8px;flex-wrap:wrap}.r .b{flex:1}
+.del{color:var(--acc)!important}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));max-width:608px;margin:0 auto;background:var(--ink);color:var(--bg);border-radius:14px;padding:4px 6px 4px 16px;min-height:52px;display:flex;align-items:center;gap:10px;z-index:9}#toast[hidden]{display:none}#toast span{flex:1;overflow-wrap:anywhere}#toast button{min-height:44px;padding:0 12px;font-weight:700;text-decoration:underline}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header><div class="w"><div class="top"><h1>Handla</h1><span id="left" aria-live="polite"></span><button class="ic" data-do="set" aria-label="Inställningar"><svg viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h3M12 17h8"/><circle cx="15.500" cy="7" r="2.500"/><circle cx="9.500" cy="17" r="2.500"/></svg></button></div>
+<div class="bar"><i id="bar"></i></div>
+<form class="add" id="add"><input id="new" placeholder="Toapapper, batterier" aria-label="Lägg till varor" autocomplete="off" autocapitalize="sentences" enterkeyhint="done"><button class="b">Lägg till</button></form><div class="chips" id="chips"></div></div></header>
+<main><div class="w" id="main"></div></main><dialog id="dlg"><div class="d" id="din"></div></dialog><div id="toast" role="status" hidden></div>
+<script src="sort.js"></script><script>
+'use strict';
+const $=q=>document.querySelector(q),esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const mem={get(k,d){try{return JSON.parse(localStorage.getItem('handla.'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('handla.'+k,JSON.stringify(v))}catch(e){}}};
+/* Servern har listan. Det du gör läggs i en kö som visas direkt och skickas så fort det går. */
+let srv=mem.get('srv',null),queue=mem.get('queue',[]),busy=false,off=false,why='',tt=0;
+const START=['Toapapper','Hushållspapper','Diskmedel','Tvättmedel','Tandkräm','Schampo','Soppåsar','Batterier'];
+const CHECK='<span class="ring"><svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></span>',DOTS='<svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.500"/></svg>';
+function now(){
+  let L=(srv?.items||[]).map(x=>({...x,id:x.cid||x.uid}));const own={...srv?.own};
+  for(const o of queue){const x=L.find(y=>y.id===o.id||y.uid===o.id);
+    if(o.op==='add'){if(!x)L.push({id:o.id,uid:o.id,n:o.n,done:false})}
+    else if(o.op==='done'&&x)x.done=o.v;else if(o.op==='edit'&&x)x.n=o.n;else if(o.op==='del')L=L.filter(y=>y!==x);
+    else if(o.op==='clear')L=L.filter(y=>!(y.done&&(o.ids.includes(y.id)||o.ids.includes(y.uid))));else if(o.op==='sec')own[Sort.key(o.n)]=o.sec}
+  return{L,own};
+}
+function draw(){
+  const{L,own}=now(),open=L.filter(x=>!x.done),done=L.filter(x=>x.done);
+  $('#left').textContent=L.length?open.length+' kvar':'';$('#bar').style.width=L.length?done.length/L.length*100+'%':'0';
+  const row=x=>{const p=Sort.split(x.n);return `<li class="${x.done?'done':''}"><button class="row" role="checkbox" aria-checked="${x.done}" data-do="tick" data-id="${esc(x.id)}">${CHECK}<span class="t"><b>${esc(p.n)}</b>${p.q?`<small>${esc(p.q)}</small>`:''}</span></button><button class="ic" data-do="edit" data-id="${esc(x.id)}" aria-label="Ändra ${esc(p.n)}">${DOTS}</button></li>`};
+  let h='';
+  if(off)h+=`<div class="note"><p>${queue.length?`<b>Ingen kontakt.</b> ${queue.length===1?'En ändring är sparad':queue.length+' ändringar är sparade'} i telefonen och skickas när den är tillbaka.`:'<b>Ingen kontakt.</b> Du kan fortsätta bocka av, det sparas i telefonen.'}</p></div>`;
+  if(srv&&!srv.list)h+='<div class="note"><p><b>Ingen lista hittades.</b> Lägg till integrationen Inköpslista eller Lokal att göra-lista i Home Assistant, så dyker den upp här.</p></div>';
+  else if(srv?.kalori&&srv.kalori.lista!=null&&srv.kalori.lista!==srv.list)h+=`<div class="note"><p><b>Maten från Kaloriappen visas inte här.</b> ${srv.kalori.lista?'Kaloriappen använder en annan lista. Välj samma under inställningarna.':'Öppna Kaloriappen, gå till Mål och välj en lista vid ”Synka inköpslistan med”.'}</p></div>`;
+  for(const s of Sort.SECTIONS){const r=open.filter(x=>Sort.section(x.n,own)===s);if(r.length)h+=`<section><h2><span>${s}</span></h2><ul>${r.map(row).join('')}</ul></section>`}
+  if(!srv)h+=off?'':'<p class="empty">Hämtar listan …</p>';else if(!open.length&&srv.list)h+=done.length?'<div class="empty"><b>Allt är i korgen</b>Rensa listan när du har betalat.</div>':'<div class="empty"><b>Listan är tom</b>Skriv det du behöver, med komma emellan om det är flera saker.</div>';
+  if(done.length)h+=`<section><h2><span>I korgen, ${done.length}</span><button data-do="clear">Rensa</button></h2><ul>${done.map(row).join('')}</ul></section>`;
+  if($('#main').innerHTML!==h){const f=document.activeElement?.dataset?.id,d=document.activeElement?.dataset?.do;$('#main').innerHTML=h;if(f)[...document.querySelectorAll('#main [data-id]')].find(e=>e.dataset.id===f&&e.dataset.do===d)?.focus({preventScroll:true})}
+  chips(L);
+}
+/* Det du brukar köpa och som inte redan står på listan. När du skriver filtreras de. */
+function chips(L){
+  const last=$('#new').value.split(/,(?!\d)/).pop().trim(),q=Sort.ascii(last),has=new Set(L.filter(x=>!x.done).map(x=>Sort.key(x.n))),seen=new Set(),out=[];
+  for(const n of [...(srv?.hist||[]).map(x=>x.n),...START]){const k=Sort.key(n);if(has.has(k)||seen.has(k)||(q&&(!k.includes(q)||k===q)))continue;seen.add(k);out.push(n);if(out.length>=10)break}
+  const h=out.map(n=>`<button type="button" data-do="chip" data-n="${esc(n)}">${esc(n)}</button>`).join('');if($('#chips').innerHTML!==h)$('#chips').innerHTML=h;$('#chips').hidden=!out.length;
+}
+function toast(m,undo){const t=$('#toast');t.innerHTML='<span>'+esc(m)+'</span>'+(undo?'<button>Ångra</button>':'');t.hidden=false;if(undo)t.querySelector('button').onclick=()=>{t.hidden=true;undo()};clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,undo?5000:3200)}
+function push(...o){queue.push(...o);mem.set('queue',queue);draw();flush()}
+async function get(url,opt){const c=new AbortController(),t=setTimeout(()=>c.abort(),opt?30000:9000);try{const r=await fetch(url,{...opt,signal:c.signal});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(t)}}
+async function flush(){
+  if(busy)return;busy=true;
+  try{
+    while(queue.length){const n=queue.length,r=await get('api/ops',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(queue)});queue=queue.slice(n);mem.set('queue',queue);take(r);if(r.miss?.length)toast('En vara hade redan ändrats av någon annan')}
+  }catch(e){off=true;draw()}finally{busy=false}
+}
+function take(r){srv=r;off=false;mem.set('srv',r);draw()}
+async function poll(){if(document.hidden||busy)return;if(queue.length)return flush();try{const r=await get('api/state');if(!busy&&!queue.length)take(r)}catch(e){if(!busy){off=true;draw()}}}
+const cid=()=>'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+function add(text){
+  const{L}=now(),bare=k=>k.replace(/\s*\d+([.,]\d+)?\s*%/,''),have=new Set(L.filter(x=>!x.done).flatMap(x=>[Sort.key(x.n),bare(Sort.key(x.n))])),o=[],dup=[];
+  for(const n of Sort.many(text)){const k=Sort.key(n);if(have.has(k)){dup.push(n);continue}have.add(k);o.push({op:'add',id:cid(),n})}
+  if(o.length)push(...o);if(dup.length)toast(dup.join(', ')+(dup.length>1?' står':' står')+' redan på listan');return o;
+}
+const open=h=>{$('#din').innerHTML=h;const d=$('#dlg');if(!d.open)d.showModal()},close=()=>$('#dlg').close();
+const X='<button type="button" class="b q" data-do="close">Stäng</button>';
+const DO={
+  tick(d){const x=now().L.find(y=>y.id===d.id);if(!x)return;const v=!x.done;push({op:'done',id:x.id,v});if(v)toast(Sort.split(x.n).n+' i korgen',()=>push({op:'done',id:x.id,v:false}));else $('#toast').hidden=true},
+  chip(d){const i=$('#new'),p=i.value.split(/,(?!\d)/);if(p.length>1){p.pop();add(p.join(','))}add(d.n);i.value='';draw()},
+  clear(){const ids=now().L.filter(x=>x.done).map(x=>x.id);push({op:'clear',ids});toast('Korgen är tömd')},
+  edit(d){const{L,own}=now(),x=L.find(y=>y.id===d.id);if(!x)return;const s=Sort.section(x.n,own);open(`<h3>Ändra vara</h3><form id="ef" data-id="${esc(x.id)}" data-s="${s}" data-n="${esc(x.n)}" class="d" style="padding:0"><label>Vara och mängd<input id="en" value="${esc(x.n)}" autocomplete="off"></label><label>Avdelning<select id="es">${Sort.SECTIONS.map(y=>`<option ${y===s?'selected':''}>${y}</option>`).join('')}</select></label><div class="r"><button class="b">Spara</button><button type="button" class="b q del" data-do="del" data-id="${esc(x.id)}">Ta bort</button>${X}</div></form>`)},
+  del(d){const x=now().L.find(y=>y.id===d.id);close();push({op:'del',id:d.id});if(x)toast(Sort.split(x.n).n+' är borttagen',()=>push({op:'add',id:cid(),n:x.n}))},
+  close,
+  set(){
+    let p='';try{p=parent!==window?parent.location.pathname:''}catch(e){}if(!p||p==='/'||p.includes('/api/'))p=srv?.slug?'/'+srv.slug:'';
+    open(`<h3>Inställningar</h3>${srv?.lists?.length?`<label>Lista i Home Assistant<select id="sl">${srv.lists.map(l=>`<option value="${esc(l.id)}" ${l.id===srv.list?'selected':''}>${esc(l.n)}</option>`).join('')}</select></label><p class="mut">Kaloriappen måste använda samma lista för att maten ska komma med.</p>`:'<p>Ingen lista hittades i Home Assistant.</p>'}${p?`<label>Länk till en ikon på hemskärmen<input id="ln" readonly value="homeassistant://navigate${esc(p)}"></label><button class="b q" data-do="copy">Kopiera länken</button><p class="mut">Öppna appen Genvägar, skapa en genväg med åtgärden Öppna URL:er och klistra in länken. Välj sedan Lägg till på hemskärmen.</p>`:''}${X}`)},
+  async copy(){const i=$('#ln');let ok=false;try{await navigator.clipboard.writeText(i.value);ok=true}catch(e){i.focus();i.setSelectionRange(0,999);try{ok=document.execCommand('copy')}catch(e2){}}const b=$('[data-do=copy]');b.textContent=ok?'Kopierad':'Håll in länken och välj Kopiera'}
+};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-do]');if(b)DO[b.dataset.do](b.dataset);else if(e.target.id==='dlg')close()});
+document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='add'){const i=$('#new');if(!i.value.trim())return i.focus();add(i.value);i.value='';draw();i.focus()}
+  if(e.target.id==='ef'){const d=e.target.dataset,n=$('#en').value.replace(/\s+/g,' ').trim().slice(0,80),s=$('#es').value,o=[];if(!n)return;if(n!==d.n)o.push({op:'edit',id:d.id,n});if(s!==d.s)o.push({op:'sec',n,sec:s});close();if(o.length)push(...o)}});
+document.addEventListener('change',e=>{if(e.target.id==='sl'){close();push({op:'list',v:e.target.value})}});
+$('#new').addEventListener('input',()=>chips(now().L));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});addEventListener('online',poll);
+draw();poll();setInterval(poll,5000);
+</script></body></html>
