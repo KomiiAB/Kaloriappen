@@ -1,5 +1,9 @@
 # Ändringar
 
+## 2.7.1
+
+- Välj vilken vara under Hemma som ett tillskott ska dras från. Liknande namn, som creatine och Kreatin, hittas automatiskt
+
 ## 2.7.0
 
 - Tillskott och medicin kan dras av från det du har hemma när du bockar av dem

@@ -311,12 +311,17 @@
     let n = 0, of = 0; for (let i = 1; i <= 7; i++) { const day = addDays(dayOf(now), -i); if (day <= (x.fran || '') || (x.dagar.length && !x.dagar.includes(parse(day).getDay()))) continue; of++; const T = (s.tagit[day] || {})[x.id] || {}; if (Object.keys(T).length >= doseKeys(x).length) n++; } return { n, of };
   }
   /* Lagret är en vanlig vara under Hemma. till: true döljer den i recept och för AI:n. */
+  /* Creatine och Kreatin, Omega 3 och Omega-3: samma sak i olika stavning */
+  const alike = x => ascii(x).replace(/c/g, 'k').replace(/[^a-z0-9]+/g, ' ').trim().replace(/e$/, '');
+  function likeIng(s, name, day) { const n = alike(name); if (n.length < 3) return ''; const L = Object.keys(s.ing).filter(k => { const m = alike(s.ing[k].n); return m === n || (n.length > 4 && (' ' + m + ' ').includes(' ' + n + ' ')) || (n.length > 4 && m.split(' ').some(w => w.startsWith(n))); }); return L.sort((a, b) => stock(s.pantry, b, day) - stock(s.pantry, a, day))[0] || ''; }
   const perDay = x => doseKeys(x).length * (x.dagar.length || 7) / 7 * x.lager.per;
   function doseStock(s, x, now) { const i = x.lager && s.ing[x.lager.ing]; if (!i) return null; const have = r2(stock(s.pantry, x.lager.ing, dayOf(now))); return { have, u: i.u, pack: i.pack, days: Math.floor(have / perDay(x) + 1e-6), kort: have < x.lager.per - 0.001 }; }
   function setStock(s, x, l, old, now) {
     const was = old && old.lager; if (!l) { if (was && s.ing[was.ing] && was.lista) s.ing[was.ing].min = 0; return null; }
-    const day = dayOf(now), known = [l.ing, was && was.ing].find(k => k && Object.hasOwn(s.ing, k)) || Object.keys(s.ing).find(k => s.ing[k].n.toLowerCase() === x.n.toLowerCase()), i0 = known && s.ing[known];
+    const day = dayOf(now), known = [l.ing, l.ing !== '' && was && was.ing].find(k => k && Object.hasOwn(s.ing, k)) || Object.keys(s.ing).find(k => s.ing[k].n.toLowerCase() === x.n.toLowerCase()), i0 = known && s.ing[known];
     const u = l.u || (i0 && i0.u), per = r2(num(l.per || 1, 0.05, 5000, 'Mängden per gång')), pack = l.pack == null && i0 ? i0.pack : num(l.pack, 0.5, 20000, 'Antalet i en förpackning'); if (!['g', 'ml', 'st'].includes(u)) throw new Error('Välj enhet.');
+    /* Bytt till en annan vara: den gamla ska inte längre köpas hem */
+    if (was && was.ing !== known && was.lista && s.ing[was.ing]) { s.ing[was.ing].min = 0; for (const q of s.list.filter(y => y.ing === was.ing && !y.done)) { if (q.uid) s.haRemove.push(q.uid); s.list = s.list.filter(y => y !== q); } }
     let id = known; if (!id) { id = uid(s); s.ing[id] = { on: true, n: x.n, u, kcal: 0, p: 0, k: 0, f: 0, min: 0, sec: 'Hälsa', shelf: 730, pack, till: true }; }
     const i = s.ing[id];
     if (i.u !== u) { if (i.till && !s.pantry.some(b => b.ing === id) && !s.list.some(q => q.ing === id)) i.u = u; else throw new Error(i.n + ' finns redan och räknas i ' + i.u + '. Välj samma enhet.'); }
@@ -980,5 +985,5 @@
     return Math.round(should - t.eaten);
   }
 
-  return { SECTIONS, TYPES, SLOTS, PRIO, initial, act, buy, today, suggest, plan, needs, expiring, stock, calc, usable, score, context, maintenance, calcGoal, proteinGoal, weightAdvice, fmtQty, packText, listText, findIng, behind, dayOf, hourOf, addDays, diffDays, iso, parse, slotAt, addToList, uid, recent, product, bulkPlan, applyRules, okRule, doses, dueDoses, mealDoses, doseWeek, doseStock, isDrink, loggedMl, foodMl, wet, waterOf, generic, shelfGuess, upgrade, goalFor, baseFor, heavyDay, typical, burned, bmr, lifts, liftSummary, paused, passTime, usualPass, passFood, quick, cookable, packFor, sleepStats, toH, toT, fatGoal, carbGoal, makeMenu, menuDays, options, history, forecast, findLoose, findMeal, ascii };
+  return { SECTIONS, TYPES, SLOTS, PRIO, initial, act, buy, today, suggest, plan, needs, expiring, stock, calc, usable, score, context, maintenance, calcGoal, proteinGoal, weightAdvice, fmtQty, packText, listText, findIng, behind, dayOf, hourOf, addDays, diffDays, iso, parse, slotAt, addToList, uid, recent, product, bulkPlan, applyRules, okRule, doses, dueDoses, mealDoses, doseWeek, doseStock, likeIng, isDrink, loggedMl, foodMl, wet, waterOf, generic, shelfGuess, upgrade, goalFor, baseFor, heavyDay, typical, burned, bmr, lifts, liftSummary, paused, passTime, usualPass, passFood, quick, cookable, packFor, sleepStats, toH, toT, fatGoal, carbGoal, makeMenu, menuDays, options, history, forecast, findLoose, findMeal, ascii };
 });
