@@ -159,6 +159,7 @@ async function sensors() {
   await set('forslag', (g.list[0] ? g.list[0].meal.n : 'Inget förslag').slice(0, 250), 'Nästa måltid', 'mdi:chef-hat', '', f(g.list[0]));
   await set('shake', (sh.list[0] ? sh.list[0].meal.n : 'Inget förslag').slice(0, 250), 'Shake om du inte är hungrig', 'mdi:blender', '', f(sh.list[0]));
   await set('inkop', state.list.filter(l => !l.done).length, 'Varor att köpa', 'mdi:cart', 'st', { varor: state.list.filter(l => !l.done).map(l => Core.listText(state, l)), lista: state.settings.todo || '' });
+  await set('doser', Core.doses(state, now).filter(d => !d.tagen).length, 'Tillskott och medicin kvar i dag', 'mdi:pill', 'st');
   await set('gar_ut', ex.length, 'Varor som snart går ut', 'mdi:clock-alert-outline', 'st', { varor: ex.map(e => e.n + ' (' + e.bb + ')') });
 }
 
@@ -171,6 +172,8 @@ async function reminders() {
     state = Core.act(state, 'listAddMany', { items: Core.needs(state, now).filter(x => x.prio < 3 && !x.late) }, now); save(); kick();
   }
   if (hm === '09:00' && !sent.has('tick' + key)) { sent.add('tick' + key); act('tick'); }
+  /* Före pausen: medicin ska påminnas även när man är sjuk eller på resa */
+  if (state.settings.notify) { const L = Core.dueDoses(state, now); if (L.length) { state = Core.act(state, 'pamint', { ks: L.map(dk) }, now); save(); try { await doseNotice(L); } catch (e) { console.error('Dospåminnelse:', e.message); state = Core.act(state, 'dosFel', { ks: L.map(dk) }, new Date()); save(); } } }
   if (Core.paused(state, Core.dayOf(now))) return;
   if (state.settings.notify) {
     const o = state.settings, at = k => !sent.has(k + key) && sent.add(k + key), d = Core.dayOf(now), P = Core.passTime(state, d), plus = (x, m) => Core.toT(Core.toH(x) + m / 60), log = x => [{ action: 'KALORI_LOGGA|' + x.id + '|' + x.portion, title: 'Logga, ' + x.kcal + ' kcal' }];
@@ -181,7 +184,6 @@ async function reminders() {
     if (o.matsack && o.packtid === hm && at('pack')) { const p = Core.packFor(state, now); if (p && !p.packed) { const miss = [...new Set(p.rows.flatMap(r => (r.missing || []).map(m => state.ing[m.ing].n.toLowerCase())))]; await notify(p.day === d ? 'Matsäck i dag' : 'Matsäck till i morgon', p.rows.map(r => r.n).join('\n') + '\nTotalt ' + p.sum + ' kcal.' + (miss.length ? ' Saknas: ' + miss.join(', ') + '.' : ''), [{ action: 'KALORI_PACKAT|' + p.day, title: 'Packat' }], 'kaloriappen-matsack'); } }
   }
   const o = state.settings, once = k => !sent.has(k + key) && sent.add(k + key), day = Core.dayOf(now);
-  if (o.notify && o.kreatin && o.kreatintid === hm && !state.krea[day] && once('krea')) await notify('Kreatin', 'Du har inte bockat av dagens kreatin.', [{ action: 'KALORI_KREATIN', title: 'Jag har tagit det' }], 'kaloriappen-kreatin');
   if (o.notify && o.vatten && o.vattentider.includes(hm) && once('vatten')) { const w = Core.waterOf(state, day), want = o.vattenmal * Math.min(1, Math.max(0, (now.getHours() - 7) / 14)); if (want - w >= 300) await notify('Dags att dricka', (o.matvatten ? 'Du har fått i dig ' : 'Du har druckit ') + Core.fmtQty(w, 'ml') + ' av ' + Core.fmtQty(o.vattenmal, 'ml') + '.', [{ action: 'KALORI_VATTEN|500', title: 'Jag drack 5 dl' }], 'kaloriappen-vatten'); }
   const late1 = snooze && Date.now() > snooze; if (late1) snooze = 0;
   if (!state.settings.notify || !(late1 || state.settings.tider.includes(hm)) || sent.has(key)) return;
@@ -379,12 +381,26 @@ async function notify(title, message, actions = [], tag = 'kaloriappen') {
 }
 function act(type, a) { state = Core.act(state, type, a, new Date()); save(); kick(); }
 const undo = () => [{ action: 'KALORI_ANGRA|' + state.log[state.log.length - 1].id, title: 'Ångra' }];
+/* ---------- Tillskott och medicin ---------- */
+const dk = d => d.id + '.' + d.k;
+function doseNotice(L, meal) {
+  const hide = state.settings.medprivat, med = L.filter(d => d.typ === 'medicin'), open = hide ? L.filter(d => d.typ !== 'medicin') : L, ks = L.map(dk).join(','), day = Core.dayOf(new Date());
+  const rows = open.map(d => d.n + (d.dos ? ', ' + d.dos : '')); if (hide && med.length) rows.unshift(med.length > 1 ? med.length + ' mediciner' : 'Din medicin');
+  return notify(meal ? 'Till maten' : L.every(d => d.slot) ? 'Inte avbockat ' + L[0].nar : 'Dags att ta', rows.join('\n'), [{ action: 'KALORI_TAGIT|' + day + '|' + ks, title: L.length > 1 ? 'Har tagit alla' : 'Har tagit' }, { action: 'KALORI_DOSSEN|' + day + '|' + ks, title: 'Påminn om 30 min' }], 'kaloriappen-dos');
+}
+/* När maten loggas utanför appen. I appen kommer frågan direkt på skärmen. */
+async function afterMeal() { if (!state.settings.notify) return; const L = Core.mealDoses(state, new Date()); if (!L.length) return; act('pamint', { ks: L.map(dk) }); await doseNotice(L, true); }
+/* En gammal påminnelse ska inte ligga kvar på låsskärmen när allt är taget */
+async function clearDose() { const P = state.pamint; if (!state.settings.notify || P.day !== Core.dayOf(new Date()) || !Object.values(P.k).some(e => e.c)) return; if (Core.doses(state, new Date()).some(d => !d.tagen && P.k[dk(d)] && P.k[dk(d)].c)) return; await api('POST', '/services/' + state.settings.notify.replace('.', '/'), { message: 'clear_notification', data: { tag: 'kaloriappen-dos' } }); }
 async function onAction(id) {
   const [cmd, x, y] = String(id || '').split('|');
-  if (cmd === 'KALORI_LOGGA' && state.meals[x]) { act('eat', { meal: x, portion: +y || 1 }); const l = state.log[state.log.length - 1]; await notify('Loggat', l.n + ', ' + l.kcal + ' kcal.', undo()); }
+  if (cmd === 'KALORI_LOGGA' && state.meals[x]) { act('eat', { meal: x, portion: +y || 1 }); const l = state.log[state.log.length - 1]; await notify('Loggat', l.n + ', ' + l.kcal + ' kcal.', undo()); await afterMeal(); }
   if (cmd === 'KALORI_ANGRA' && state.log.some(l => l.id === x)) { act('uneat', { id: x }); await notify('Ångrat', 'Loggningen är borttagen.'); }
   if (cmd === 'KALORI_PACKAT') act('pack', { day: x });
-  if (cmd === 'KALORI_KREATIN') act('krea', { val: true });
+  if (cmd === 'KALORI_TAGIT' || cmd === 'KALORI_DOSSEN') {
+    if (x !== Core.dayOf(new Date())) await notify('Inte avbockat', 'Den påminnelsen gällde en annan dag. Bocka av i appen i stället.', [], 'kaloriappen-dos');
+    else act(cmd === 'KALORI_TAGIT' ? 'tag' : 'dosSen', { ks: String(y || '').split(',') });
+  }
   if (cmd === 'KALORI_VATTEN') act('water', { ml: Math.min(1500, Math.max(0, +x || 500)) });
   if (cmd === 'KALORI_SEN') { snooze = Date.now() + 36e5; }
 }
@@ -396,7 +412,7 @@ async function said(text, sat) {
     else if (old) act('eatFree', old);
     else if (ha.ais.length) { const r = await ask(text); act('eatFree', r); how = ' Uppskattat av AI. ' + r.note; }
     else { const r = (await search(text)).find(x => !x.guess); if (!r) throw new Friendly('Hittade inte ”' + text + '”. Logga det i appen.'); const k = r.amount / 100; act('eatFree', { n: r.n, kcal: r.kcal * k, p: r.p * k, k: r.k * k, f: r.f * k, ml: r.dryck ? r.amount : 0, wat: r.dryck ? 0 : (r.wat || 0) * k }); how = ' Räknat på ' + r.amount + ' ' + r.u + '.'; }
-    const l = state.log[state.log.length - 1]; await notify('Loggat', l.n + ', ' + l.kcal + ' kcal.' + how, undo());
+    const l = state.log[state.log.length - 1]; await notify('Loggat', l.n + ', ' + l.kcal + ' kcal.' + how, undo()); await afterMeal();
     if (sat && state.settings.hogtalare) setTimeout(() => speak('Loggat ' + l.n + ', ' + l.kcal + ' kalorier.', sat).catch(e => console.error('Högtalaren:', e.message)), 1800);
   } catch (e) { console.error('Röstloggning:', e.message); await notify('Inte loggat', e instanceof Friendly ? e.message : 'Något gick fel. Logga det i appen.').catch(() => {}); }
 }
@@ -484,7 +500,7 @@ http.createServer((req, res) => {
     req.on('data', d => { size += d.length; if (size > 8e6) req.destroy(); else parts.push(d); });
     req.on('end', () => {
       if (url === '/api/photo') { let b; try { b = JSON.parse(Buffer.concat(parts)); } catch (e) { return json(res, 400, { error: 'Bilden kom inte fram.' }); } return reply(res, photo(b)); }
-      try { const { type, a } = JSON.parse(Buffer.concat(parts)); state = Core.act(state, type, a, new Date()); save(); kick(); json(res, 200, { state, ha }); }
+      try { const { type, a } = JSON.parse(Buffer.concat(parts)); state = Core.act(state, type, a, new Date()); save(); kick(); json(res, 200, { state, ha }); if (type === 'tag') clearDose().catch(e => console.error(e.message)); }
       catch (e) { json(res, 400, { error: e.message }); }
     });
     return;

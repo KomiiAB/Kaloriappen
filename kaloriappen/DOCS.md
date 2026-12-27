@@ -35,6 +35,17 @@ Söktexten skickas till Open Food Facts, och AI-frågor till den AI-tjänst du h
 - **Egen automation** kan logga genom att skicka händelsen `kaloriappen_logga` med `text: en chokladshake`.
 - **Affären** måste finnas som zon i Home Assistant, och telefonen måste dela plats. Skapa zonen under Inställningar > Områden, etiketter och zoner.
 
+## Tillskott och medicin
+
+Lägg in det du tar under **Mål > Tillskott och medicin**. Välj klockslag, måltider eller båda.
+
+- Klockslag ger en notis som du kan bocka av direkt, eller skjuta upp en halvtimme.
+- Måltider ger en fråga när du loggar maten. Loggar du inget kommer en påminnelse när måltiden brukar vara över.
+- Påminnelserna fortsätter när appen är pausad.
+- Medicinens namn visas bara i notiser om du slår på det. Det skickas aldrig till AI-tjänsten eller sensorerna.
+
+Appen är en minneslapp och kontrollerar inte doser eller om något passar ihop. Den är beroende av att Home Assistant, internet och telefonens notiser fungerar, så använd den inte som enda påminnelse för medicin som är viktig att ta i tid.
+
 ## Apple Watch
 
 1. Öppna Home Assistant-appen på din iPhone och gå till Inställningar > Companion-app > Sensorer > Apple Health-sensorer.
@@ -79,6 +90,7 @@ Kortets kod hämtas via jsDelivr från det här repot. När du stänger av det t
 | `sensor.kaloriappen_forslag` | Nästa måltid |
 | `sensor.kaloriappen_shake` | Bästa shaken just nu |
 | `sensor.kaloriappen_inkop` | Antal varor att köpa, med namnen i `varor` |
+| `sensor.kaloriappen_doser` | Antal tillskott och mediciner kvar att ta i dag, utan namn |
 | `sensor.kaloriappen_gar_ut` | Antal varor som går ut inom två dagar |
 
 ### Kort till en panel

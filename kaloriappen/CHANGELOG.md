@@ -1,5 +1,12 @@
 # Ändringar
 
+## 2.6.0
+
+- Tillskott och medicin: bocka av dagens intag under I dag
+- Påminnelser på klockslag, eller när du loggar en viss måltid
+- Medicinens namn visas inte i notiser om du inte slår på det
+- Kreatin har flyttat hit, med sin tid och historik
+
 ## 2.5.1
 
 - Fungerar ihop med den nya appen Handla
