@@ -1,5 +1,11 @@
 # Ändringar
 
+## 2.7.0
+
+- Tillskott och medicin kan dras av från det du har hemma när du bockar av dem
+- Du ser hur många dagar det räcker, och det läggs på inköpslistan när det räcker mindre än en vecka
+- Köpt förpackning fyller på lagret, även från Handla
+
 ## 2.6.0
 
 - Tillskott och medicin: bocka av dagens intag under I dag

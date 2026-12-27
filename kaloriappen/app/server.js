@@ -314,7 +314,7 @@ async function recipe(link) {
 /* Fri text till regler som appen sedan räknar på själv. AI:n ändrar aldrig något direkt. */
 async function bulk(q) {
   q = String(q || '').trim().slice(0, 400); if (q.length < 4) throw new Friendly('Skriv vad du vill ändra.');
-  const day = Core.dayOf(new Date()), line = x => String(x).replace(/[|\n\r]+/g, ' ').trim(), ings = Object.entries(state.ing).map(([id, i]) => id + ' | ' + line(i.n) + ' | ' + i.u + (Core.stock(state.pantry, id, day) > 0 ? ' | hemma' : ''));
+  const day = Core.dayOf(new Date()), line = x => String(x).replace(/[|\n\r]+/g, ' ').trim(), ings = Object.entries(state.ing).filter(([, i]) => !i.till).map(([id, i]) => id + ' | ' + line(i.n) + ' | ' + i.u + (Core.stock(state.pantry, id, day) > 0 ? ' | hemma' : ''));
   const meals = Object.entries(state.meals).map(([id, m]) => id + ' | ' + m.t + ' | ' + line(m.n) + ' | ' + Object.entries(m.items).map(([g, n]) => g + '=' + n).join(', ') + ' | ' + ((m.how || '').length < 300 ? line(m.how || '') : '(lång instruktion)'));
   const d = await generate('En person vill ändra i sina sparade recept. Översätt önskemålet till regler. Hitta inte på ändringar som inte efterfrågas. Mängder gäller en portion i råvarans enhet. När en råvara byts mot en annan, välj en mängd som är normal för den nya: till exempel ersätts en gul lök av ungefär 5 g lökpulver, och en skopa proteinpulver av 50 till 100 g gainer. Finns den nya råvaran i listan, även under ett liknande namn, använd dess id. Finns den inte, lägg den under nya med ett eget id som börjar med ny. "Ta bort X och lägg till Y i stället" är ett byte, inte två regler. Typerna är frukost, mat (lunch och middag), mellis, shake och till.' + RULE + '\nÖnskemål:\n---\n' + q + '\n---\nRåvaror, id | namn | enhet:\n' + ings.join('\n') + '\nRecept, id | typ | namn | ingredienser | instruktion:\n' + meals.join('\n') + '\n---', {
     regler: fld('En regel per rad i formen: åtgärd | från-id | till-id | gäller | mängd. Åtgärd är byt, bort, till eller mangd. Använd - när ett fält saknas. Gäller är alla, eller typer eller recept-id med komma emellan. Mängd är ett tal, eller x följt av en faktor på den gamla mängden, till exempel x2', { text: { multiline: true } }),
@@ -335,7 +335,7 @@ async function bulk(q) {
 }
 const ruled = (r, t) => { const items = Core.applyRules(state, r.items, t); return items === r.items ? r : { ...r, items, note: r.note + ' Dina sparade byten är gjorda.' }; };
 async function shake(wish) {
-  const day = Core.dayOf(new Date()), home = Object.keys(state.ing).filter(id => state.ing[id].on && Core.stock(state.pantry, id, day) > 0).map(id => id + ' = ' + state.ing[id].n + ', ' + Core.fmtQty(Core.stock(state.pantry, id, day), state.ing[id].u));
+  const day = Core.dayOf(new Date()), home = Object.keys(state.ing).filter(id => state.ing[id].on && !state.ing[id].till && Core.stock(state.pantry, id, day) > 0).map(id => id + ' = ' + state.ing[id].n + ', ' + Core.fmtQty(Core.stock(state.pantry, id, day), state.ing[id].u));
   if (home.length < 2) throw new Friendly('Lägg in minst två varor under Hemma först, så vet AI:n vad som finns.');
   const have = Object.values(state.meals).filter(m => m.t === 'shake').map(m => m.n);
   const d = await generate('Hitta på en ny god och kaloririk shake på 600 till 900 kcal som går att mixa hemma, för någon som vill gå upp i vikt. Använd bara råvarorna nedan, bara sådant som är gott i en shake, och aldrig rått kött, rå fisk eller råa ägg. Den ska skilja sig från: ' + have.join(', ') + '. Önskemål: ' + (String(wish || '').slice(0, 200) || 'inget') + '.' + RULE + '\n---\n' + home.join('\n') + '\n---', { namn: fld('Kort namn på shaken', txt), ingredienser: fld('id och mängd för en portion i råvarans enhet, i formen id=mängd, åtskilda med komma', txt), instruktion: fld('Hur man mixar, högst två meningar', txt) });
@@ -346,7 +346,7 @@ async function shake(wish) {
 
 /* Recept på det som finns hemma */
 async function cook(wish) {
-  const day = Core.dayOf(new Date()), home = Object.keys(state.ing).filter(id => state.ing[id].on && Core.stock(state.pantry, id, day) > 0).map(id => id + ' = ' + state.ing[id].n + ', ' + Core.fmtQty(Core.stock(state.pantry, id, day), state.ing[id].u));
+  const day = Core.dayOf(new Date()), home = Object.keys(state.ing).filter(id => state.ing[id].on && !state.ing[id].till && Core.stock(state.pantry, id, day) > 0).map(id => id + ' = ' + state.ing[id].n + ', ' + Core.fmtQty(Core.stock(state.pantry, id, day), state.ing[id].u));
   if (home.length < 3) throw new Friendly('Lägg in minst tre varor under Hemma först, så vet AI:n vad som finns.');
   const old = Core.expiring(state, new Date(), 3).filter(x => x.left >= 0).map(x => x.n);
   const d = await generate('Föreslå en god och enkel maträtt för en person som vill gå upp i vikt, 700 till 1100 kcal, av det som finns hemma. Använd bara råvarorna nedan plus vatten, salt och vanliga kryddor, och aldrig mer än det som finns. Smakerna ska passa ihop.' + (old.length ? ' Använd gärna det som snart går ut: ' + [...new Set(old)].join(', ') + '.' : '') + ' Kött, fågel, fisk och ägg ska tillagas helt, och färs och fågel ska nå 72 grader. Önskemål: ' + (String(wish || '').slice(0, 200) || 'inget') + '.' + RULE + '\n---\n' + home.join('\n') + '\n---', { namn: fld('Kort namn på rätten', txt), ingredienser: fld('id och mängd för en portion i råvarans enhet, i formen id=mängd, åtskilda med komma', txt), instruktion: fld('Hur man lagar rätten, i korta steg', { text: { multiline: true } }) });
@@ -386,6 +386,8 @@ const dk = d => d.id + '.' + d.k;
 function doseNotice(L, meal) {
   const hide = state.settings.medprivat, med = L.filter(d => d.typ === 'medicin'), open = hide ? L.filter(d => d.typ !== 'medicin') : L, ks = L.map(dk).join(','), day = Core.dayOf(new Date());
   const rows = open.map(d => d.n + (d.dos ? ', ' + d.dos : '')); if (hide && med.length) rows.unshift(med.length > 1 ? med.length + ' mediciner' : 'Din medicin');
+  /* Räcker det mindre än en vecka och inte läggs på listan själv, säg till här */
+  for (const x of state.tillskott) if (x.lager && !x.lager.lista && L.some(d => d.id === x.id)) { const r = Core.doseStock(state, x, new Date()); if (r && r.days <= 7) rows.push((x.typ === 'medicin' && hide ? 'Medicinen' : x.n) + (r.kort ? ' är slut hemma.' : ' räcker ' + r.days + (r.days === 1 ? ' dag' : ' dagar') + ' till.')); }
   return notify(meal ? 'Till maten' : L.every(d => d.slot) ? 'Inte avbockat ' + L[0].nar : 'Dags att ta', rows.join('\n'), [{ action: 'KALORI_TAGIT|' + day + '|' + ks, title: L.length > 1 ? 'Har tagit alla' : 'Har tagit' }, { action: 'KALORI_DOSSEN|' + day + '|' + ks, title: 'Påminn om 30 min' }], 'kaloriappen-dos');
 }
 /* När maten loggas utanför appen. I appen kommer frågan direkt på skärmen. */

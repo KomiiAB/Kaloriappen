@@ -42,6 +42,8 @@ Lägg in det du tar under **Mål > Tillskott och medicin**. Välj klockslag, må
 - Klockslag ger en notis som du kan bocka av direkt, eller skjuta upp en halvtimme.
 - Måltider ger en fråga när du loggar maten. Loggar du inget kommer en påminnelse när måltiden brukar vara över.
 - Påminnelserna fortsätter när appen är pausad.
+- Kryssa i **Dra av från det jag har hemma** för att hålla koll på lagret. När det räcker mindre än en vecka hamnar det på inköpslistan, och när du bockar av köpet fylls lagret på. För medicin är listan avstängd från början, och du får veta det i påminnelsen i stället.
+- En ny förpackning antas hålla i två år.
 - Medicinens namn visas bara i notiser om du slår på det. Det skickas aldrig till AI-tjänsten eller sensorerna.
 
 Appen är en minneslapp och kontrollerar inte doser eller om något passar ihop. Den är beroende av att Home Assistant, internet och telefonens notiser fungerar, så använd den inte som enda påminnelse för medicin som är viktig att ta i tid.
