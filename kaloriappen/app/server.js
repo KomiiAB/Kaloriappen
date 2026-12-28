@@ -264,27 +264,47 @@ async function generate(instructions, structure, image) {
     }
     let d = (await api('POST', '/services/ai_task/generate_data?return_response', body, 90000)).service_response.data;
     if (typeof d === 'string') d = JSON.parse(d.slice(d.indexOf('{'), d.lastIndexOf('}') + 1));
-    if (!d || typeof d !== 'object') throw new Error('tomt svar'); return d;
+    if (!d || typeof d !== 'object') throw new Error('tomt svar');
+    /* En del AI-tjänster skriver radbrytning som text */
+    for (const k in d) if (typeof d[k] === 'string') d[k] = d[k].replace(/\\n|<br\s*\/?>|\r/gi, '\n'); return d;
   } catch (e) { console.error('AI-frågan misslyckades:', e.message); throw new Friendly('AI-tjänsten gav inget svar. Kontrollera den i Home Assistant och försök igen.'); }
   finally { if (file) fs.rm(file, { force: true }, () => {}); }
 }
 const lim = (v, max) => Math.min(max, Math.max(0, Math.round(Number(v) || 0)));
+/* Läser delarna även när AI:n skriver flera på samma rad: "Deg | 200 | 250 | 8 | 50 | 2, Ost | 100 | ..." */
+function readParts(text) {
+  const num = v => { const m = String(v ?? '').replace(/(\d),(\d)/g, '$1.$2').match(/\d+(?:\.\d+)?/); return m ? +m[0] : NaN; }, out = [];
+  for (const l of String(text || '').split(/\n|;/)) {
+    const c = l.split('|').map(y => y.trim()); while (c.length && !c[0]) c.shift();
+    while (c.length >= 6) {
+      const n = c[0].replace(/^[\s\-*•,.\d)]+(?=[a-zåäö])/i, ''), last = c[5].match(/^\D{0,3}\d+(?:[.,]\d+)?\s*(?:gram|g|%)?(?![a-zåäö])[\s,./]*(.*)$/i), rest = last && /[a-zåäö]{2}/i.test(last[1]) ? last[1] : '', [g, kcal, p, k, f] = [c[1], c[2], c[3], c[4], c[5]].map(num);
+      if (/[a-zåäö]/i.test(n) && g > 0 && g <= 3000 && kcal >= 0 && kcal <= 950 && p <= 100 && k <= 100 && f <= 100) { out.push({ n: n.slice(0, 40), g, kcal, p, k, f }); c.splice(0, 6, ...(rest ? [rest] : [])); while (c.length && !c[0]) c.shift(); }
+      else c.shift();
+    }
+  }
+  return out;
+}
 /* AI:n delar upp maten i delar med gram och värden per 100 g. Appen räknar själv och ser till att vikten stämmer. */
 function meal(d, q) {
   const x = v => { const n = parseFloat(String(v ?? '').replace(',', '.').replace(/[^\d.]/g, '')); return isFinite(n) ? n : NaN; }, parts = [];
-  for (const l of String(d.delar || '').split(/\n|;/)) { const [n, ...v] = l.split('|').map(y => y.trim()), [g, kcal, p, k, f] = v.map(x); if (n && g > 0 && g <= 3000 && kcal >= 0 && kcal <= 950 && p <= 100 && k <= 100 && f <= 100) parts.push({ n: n.slice(0, 40), g, kcal, p, k, f }); }
+  parts.push(...readParts(d.delar));
   let net = x(d.vikt); if (!(net >= 20 && net <= 3000)) net = 0;
-  let kcal, p, k, f; const sum = parts.reduce((a, y) => a + y.g, 0);
+  let kcal, p, k, f; const sum = parts.reduce((a, y) => a + y.g, 0), whole = net ? 0 : lim(d.vikt_totalt, 5000), all = lim(d.kcal, 5000);
+  /* Saknas delar jämfört med AI:ns egen totalsumma gäller totalen, annars loggas till exempel bara degen i en pizza */
+  const lost = parts.length && !net && ((all && parts.reduce((a, y) => a + y.g * y.kcal / 100, 0) < all * 0.75) || (whole && sum < whole * 0.75)) && all > 0;
+  if (lost) { console.error('AI-svaret saknar delar, använder totalen:', String(d.delar).slice(0, 300)); parts.length = 0; }
   if (parts.length) {
     if (net) for (const y of parts) y.g = y.g * net / sum; const tot = m => parts.reduce((a, y) => a + y.g * y[m] / 100, 0);
     kcal = Math.round(tot('kcal')); p = Math.round(tot('p')); k = Math.round(tot('k')); f = Math.round(tot('f'));
   } else { kcal = Math.round(Number(d.kcal)); p = lim(d.protein, 400); k = lim(d.kolhydrater, 900); f = lim(d.fett, 400); }
   const ml = lim(d.dryck_ml, 3000), wat = Math.max(0, Math.round(parts.reduce((a, y) => a + y.g * Core.wet(y) / 100, 0)) - ml); if (!(kcal >= (ml ? 0 : 1) && kcal <= 5000)) throw new Friendly('AI:n kunde inte uppskatta det. Beskriv mängden lite tydligare.');
+  /* Säger AI:n en annan vikt i texten än den som räknats: säg det i stället för att låtsas att det stämmer */
+  const said = String(d.antagande || '').match(/(\d{2,4})\s*(?:g|gram)\b/i), odd = !net && parts.length && said && sum < said[1] * 0.75 ? ' Obs: bara ' + Math.round(sum) + ' g är med i uträkningen, så siffrorna är troligen för låga.' : '';
   const bb = /^\d{4}-\d\d-\d\d$/.test(d.bast_fore || '') && !isNaN(new Date(d.bast_fore)) ? d.bast_fore : '';
-  return { n: String(d.namn || q).slice(0, 80), kcal, p, k, f, note: String(d.antagande || '').slice(0, 300), ml, wat, weight: net || (parts.length ? Math.round(sum) : 0), label: !!net, declared: /^ja/i.test(d.naringsvarde_pa_etikett || ''), bb, parts: parts.map(y => ({ n: y.n, g: Math.round(y.g), kcal: Math.round(y.g * y.kcal / 100) })) };
+  return { n: String(d.namn || q).slice(0, 80), kcal, p, k, f, note: String(d.antagande || '').slice(0, 300) + odd, ml, wat, weight: net || (parts.length ? Math.round(sum) : whole), label: !!net, declared: /^ja/i.test(d.naringsvarde_pa_etikett || ''), bb, parts: parts.map(y => ({ n: y.n, g: Math.round(y.g), kcal: Math.round(y.g * y.kcal / 100) })) };
 }
-const PARTS = fld('Matens delar, en per rad, i formen: namn | gram | kcal per 100 g | gram protein per 100 g | gram kolhydrater per 100 g | gram fett per 100 g', { text: { multiline: true } });
-const MEAL = { namn: fld('Kort namn på det som åts, högst 50 tecken', txt), delar: PARTS, ...NUT, dryck_ml: fld('Hur många ml alkoholfri dryck som ingår, till exempel 330 för en burk läsk. 0 om ingen dryck ingår. Soppa och sås räknas inte', numb(3000)), antagande: fld('En kort mening om vilken mängd du räknade med', txt) };
+const PARTS = fld('Matens delar, alla delar ska med och varje del på en egen rad, i formen: namn | gram | kcal per 100 g | gram protein per 100 g | gram kolhydrater per 100 g | gram fett per 100 g', { text: { multiline: true } });
+const MEAL = { namn: fld('Kort namn på det som åts, högst 50 tecken', txt), delar: PARTS, vikt_totalt: { ...fld('Hela matens vikt i gram, summan av alla delar', numb(5000)), required: false }, ...NUT, dryck_ml: fld('Hur många ml alkoholfri dryck som ingår, till exempel 330 för en burk läsk. 0 om ingen dryck ingår. Soppa och sås räknas inte', numb(3000)), antagande: fld('En kort mening om vilken mängd du räknade med', txt) };
 const LABEL = { ...MEAL, vikt: fld('Nettovikten i gram som står på etiketten, 0 om ingen vikt syns', numb(5000)), naringsvarde_pa_etikett: fld('Ja om en näringsdeklaration går att läsa på bilden, annars nej', txt), bast_fore: fld('Bäst före-datum från etiketten i formen ÅÅÅÅ-MM-DD, tomt om det inte syns', txt) };
 async function ask(q) {
   q = String(q || '').trim().slice(0, 400); if (q.length < 2) throw new Friendly('Beskriv vad du har ätit.');

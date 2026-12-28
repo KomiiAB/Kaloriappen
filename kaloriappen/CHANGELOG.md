@@ -1,5 +1,9 @@
 # Ändringar
 
+## 2.7.2
+
+- Rättat: AI-uppskattningen kunde missa delar av maten, till exempel räkna bara degen i en pizza
+
 ## 2.7.1
 
 - Välj vilken vara under Hemma som ett tillskott ska dras från. Liknande namn, som creatine och Kreatin, hittas automatiskt
