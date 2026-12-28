@@ -143,7 +143,7 @@
       },
       ing: {}, meals: {}, pantry: [], log: [], list: [], weights: [], haRemove: [], valt: false,
       menu: {}, boxes: [], heavy: {}, goals: {}, nag: {},
-      act: {}, bas: {}, water: {}, krea: {}, lifts: [], lamp: null, pass: {}, pack: {}, vila: {}, regler: [], bulk: null, tillskott: [], tagit: {}, drag: {}, pamint: { day: '', k: {} }
+      act: {}, bas: {}, water: {}, krea: {}, lifts: [], lamp: null, pass: {}, pack: {}, vila: {}, regler: [], bulk: null, tillskott: [], tagit: {}, drag: {}, glas: { day: '', l: [] }, pamint: { day: '', k: {} }
     };
     for (const [id, n, u, kcal, p, sec, shelf, pack] of ING) s.ing[id] = { n, u, kcal, p, k: KF[id][0], f: KF[id][1], sec, shelf, pack, on: true, min: 0 };
     for (const [id, n, t, items, how, g] of MEALS) s.meals[id] = { n, t, items, how, g, on: true, fav: false };
@@ -165,6 +165,7 @@
   const ingWat = (id, i, q) => { if (i.u === 'st') return (PIECE[id] || 0) * q; const n = ascii(i.n); if (id === 'olja' || /\bolja|olja\b/.test(n)) return 0; const w = wet(i, i.kcal > 300 ? 8 : 2); return q / 100 * (w < 15 && SOAK.test(n) ? w + 140 : RAW.test(n) && w > 55 ? w * 0.7 : w); };
   const mealWat = (s, m, items) => { let w = 0; const dr = ['shake', 'till', 'mellis'].includes(m.t); for (const g in items) { const i = s.ing[g]; if (i && !(dr && mealMl(s, m, { [g]: items[g] }))) w += ingWat(g, i, items[g]); } return Math.round(w); };
   const foodMl = (s, day) => s.log.reduce((a, l) => a + (l.day === day ? l.wat || 0 : 0), 0);
+  const lastGlass = (s, day) => Math.min(s.water[day] || 0, (s.glas.day === day && s.glas.l[s.glas.l.length - 1]) || 250);
   const loggedMl = (s, day) => s.log.reduce((a, l) => a + (l.day === day ? l.ml || 0 : 0), 0), waterOf = (s, day) => (s.water[day] || 0) + loggedMl(s, day) + (s.settings.matvatten ? foodMl(s, day) : 0);
 
   function upgrade(d) {
@@ -706,7 +707,12 @@
       }
     },
     uneatMany(s, a) { for (const id of a.ids || []) if (s.log.some(l => l.id === id)) ACT.uneat(s, { id }); },
-    water(s, a, now) { const d = dayOf(now); s.water[d] = Math.min(15000, Math.max(0, (s.water[d] || 0) + num(a.ml, -5000, 5000, 'Mängden'))); },
+    /* glas minns dagens tryck i ordning, så att Ångra tar bort precis det senaste */
+    water(s, a, now) {
+      const d = dayOf(now), had = s.water[d] || 0; if (s.glas.day !== d) s.glas = { day: d, l: [] };
+      const ml = a.angra ? -lastGlass(s, d) : num(a.ml, -5000, 5000, 'Mängden'), next = Math.min(15000, Math.max(0, had + ml));
+      if (a.angra) s.glas.l.pop(); else if (next > had) s.glas.l.push(next - had); s.water[d] = next;
+    },
     tillSave(s, a, now) {
       const T = [].concat(a.tider || []).map(x => String(x).trim()).filter(Boolean), old = s.tillskott.find(x => x.id === a.id), day = dayOf(now);
       if (T.some(x => !/^([01]\d|2[0-3]):[0-5]\d$/.test(x))) throw new Error('Skriv tiderna som 08:00.');
@@ -988,5 +994,5 @@
     return Math.round(should - t.eaten);
   }
 
-  return { SECTIONS, TYPES, SLOTS, PRIO, initial, act, buy, today, suggest, plan, needs, expiring, stock, calc, usable, score, context, maintenance, calcGoal, proteinGoal, weightAdvice, fmtQty, packText, listText, findIng, behind, dayOf, hourOf, addDays, diffDays, iso, parse, slotAt, addToList, uid, recent, product, bulkPlan, applyRules, okRule, doses, dueDoses, mealDoses, doseWeek, doseStock, likeIng, isDrink, loggedMl, foodMl, wet, waterOf, generic, shelfGuess, upgrade, goalFor, baseFor, heavyDay, typical, burned, bmr, lifts, liftSummary, paused, passTime, usualPass, passFood, quick, cookable, packFor, sleepStats, toH, toT, fatGoal, carbGoal, makeMenu, menuDays, options, history, forecast, findLoose, findMeal, ascii };
+  return { SECTIONS, TYPES, SLOTS, PRIO, initial, act, buy, today, suggest, plan, needs, expiring, stock, calc, usable, score, context, maintenance, calcGoal, proteinGoal, weightAdvice, fmtQty, packText, listText, findIng, behind, dayOf, hourOf, addDays, diffDays, iso, parse, slotAt, addToList, uid, recent, product, bulkPlan, applyRules, okRule, doses, dueDoses, mealDoses, doseWeek, doseStock, likeIng, isDrink, lastGlass, loggedMl, foodMl, wet, waterOf, generic, shelfGuess, upgrade, goalFor, baseFor, heavyDay, typical, burned, bmr, lifts, liftSummary, paused, passTime, usualPass, passFood, quick, cookable, packFor, sleepStats, toH, toT, fatGoal, carbGoal, makeMenu, menuDays, options, history, forecast, findLoose, findMeal, ascii };
 });

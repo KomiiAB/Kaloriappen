@@ -1,5 +1,10 @@
 # Ändringar
 
+## 2.7.4
+
+- Rättat: Ångra på vatten tar bort det du senast lade till, inte alltid 2,5 dl
+- Vätskan visas med två decimaler, så 1,25 liter blir inte 1,3
+
 ## 2.7.3
 
 - Drycker loggas i ml, i ett enda fält

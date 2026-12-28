@@ -378,9 +378,11 @@ function dosForm(){
   <div class="row wrapf"><button>Spara</button>${df.id?`<button type="button" class="q" data-do="dosdel">Ta bort</button>`:''}<button type="button" class="q" data-do="dos">Tillbaka</button></div></form>`);
 }
 const readDos=()=>{const f=Object.fromEntries(new FormData($('[data-form=dos]')));df={...df,n:f.n,dos:f.dos,typ:f.typ,tider:df.tider.map((x,i)=>f['t'+i]||''),mat:C.SLOTS.map(x=>x.id).filter(x=>f['m'+x]),dagar:DAYN.map(d=>d[0]).filter(v=>f['g'+v]),igen:!!f.igen,L:{ing:f.ing||'',pa:!!f.lag,hemma:f.hemma,u:f.u||S.ing[f.ing]?.u,per:f.per,pack:f.pack,lista:!!f.lista}}};
+/* Två decimaler, annars blir 1,25 liter 1,3 och knapparna ser ut att räkna fel */
+const lit=ml=>ml>=1000?String(Math.round(ml/10)/100).replace('.',',')+' l':C.fmtQty(ml,'ml');
 function daily(t){
   const o=S.settings,w=C.waterOf(S,t.day),ld=C.loggedMl(S,t.day),fd=C.foodMl(S,t.day);if(!o.vatten)return S.tillskott.length?'':dosNew;
-  return `<section><h2>Vanor</h2>${o.vatten?`<div class="li"><div class="g"><h3>Vätska</h3><span class="s">${C.fmtQty(w,'ml')} av ${C.fmtQty(o.vattenmal,'ml')}</span></div>${S.water[t.day]?'<button class="t" data-do="water" data-ml="-250">Ångra</button>':''}<button class="q" data-do="water" data-ml="250">+2,5 dl</button><button class="q" data-do="water" data-ml="500">+5 dl</button></div>${ld||fd?`<p class="s">Loggade drycker ${C.fmtQty(ld,'ml')}, maten ungefär ${C.fmtQty(fd,'ml')}${o.matvatten?'':' (räknas inte)'}.</p>`:''}<button class="t" data-do="free">Logga annan dryck</button>`:''}${S.tillskott.length?'':'<div style="padding-top:10px"><button class="q" data-do="dosadd">Lägg till tillskott eller medicin</button></div>'}</section>`;
+  return `<section><h2>Vanor</h2>${o.vatten?`<div class="li"><div class="g"><h3>Vätska</h3><span class="s">${lit(w)} av ${lit(o.vattenmal)}</span></div>${S.water[t.day]?`<button class="t" data-do="water" data-angra="1">Ångra ${C.fmtQty(C.lastGlass(S,t.day),'ml')}</button>`:''}<button class="q" data-do="water" data-ml="250">+2,5 dl</button><button class="q" data-do="water" data-ml="500">+5 dl</button></div>${ld||fd?`<p class="s">Loggade drycker ${C.fmtQty(ld,'ml')}, maten ungefär ${C.fmtQty(fd,'ml')}${o.matvatten?'':' (räknas inte)'}.</p>`:''}<button class="t" data-do="free">Logga annan dryck</button>`:''}${S.tillskott.length?'':'<div style="padding-top:10px"><button class="q" data-do="dosadd">Lägg till tillskott eller medicin</button></div>'}</section>`;
 }
 function open(h){const d=$('#dlg');$('#dlgin').innerHTML=h;if(!d.open)d.showModal();d.scrollTop=0}
 const close=()=>{$('#dlg').close()};
@@ -528,7 +530,7 @@ const DO={
   async talktest(){toast('Högtalaren säger dagens läge …');try{const r=await fetch('api/talktest'),j=await r.json();if(!r.ok)toast(j.error)}catch(e){toast('Ingen kontakt med appen. Försök igen.')}},
   async cp1(d){await copy({ids:[d.id]})},async cpall(){await copy({})},
   gym(){tab='styrka';render();$('#sc').scrollTop=0},unlift(d){act('unlift',{id:d.id})},
-  water(d){act('water',{ml:+d.ml})},
+  water(d){act('water',d.angra?{angra:true}:{ml:+d.ml})},
   bbar(d){const x=bal(C.history(S,now())).find(y=>y.day===d.day);$('#binfo').textContent=binfo(x);document.querySelectorAll('.div button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.day===d.day))},
   heavy(){act('heavy',{val:!C.heavyDay(S,C.dayOf(now()))})},week(){tab='vecka';render();$('#sc').scrollTop=0},
   bar(d){const x=C.history(S,now()).find(y=>y.day===d.day);$('#cinfo').textContent=info(x);document.querySelectorAll('.bars button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.day===d.day))},
