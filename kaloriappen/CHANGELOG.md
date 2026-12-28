@@ -1,5 +1,9 @@
 # Ändringar
 
+## 2.7.3
+
+- Drycker loggas i ml, i ett enda fält
+
 ## 2.7.2
 
 - Rättat: AI-uppskattningen kunde missa delar av maten, till exempel räkna bara degen i en pizza

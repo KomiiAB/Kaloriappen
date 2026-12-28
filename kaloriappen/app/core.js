@@ -964,18 +964,21 @@
   /* Livsmedelsverkets värden per 100 g */
   function generic(name, list) {
     const v = (re, u) => { const x = (list || []).find(y => re.test(y.namn) && (!u || y.enhet === u)); return x && isFinite(Number(x.varde)) ? Number(x.varde) : null; }, kcal = v(/^Energi/, 'kcal');
-    return kcal == null ? null : { n: name, kcal: Math.round(kcal), p: r1(v(/^Protein$/) || 0), k: r1(v(/^Kolhydrater/) || 0), f: r1(v(/^Fett, totalt/) || 0), wat: r1(v(/^Vatten$/) ?? wet({ p: v(/^Protein$/), k: v(/^Kolhydrater/), f: v(/^Fett, totalt/) })), amount: 100, guess: true, u: 'g', pack: 0, serv: 0, dryck: isDrink(name), ...shelfGuess(name), src: 'Livsmedelsverket' };
+    return kcal == null ? null : { n: name, kcal: Math.round(kcal), p: r1(v(/^Protein$/) || 0), k: r1(v(/^Kolhydrater/) || 0), f: r1(v(/^Fett, totalt/) || 0), wat: r1(v(/^Vatten$/) ?? wet({ p: v(/^Protein$/), k: v(/^Kolhydrater/), f: v(/^Fett, totalt/) })), amount: 100, guess: true, u: isDrink(name) ? 'ml' : 'g', pack: 0, serv: 0, dryck: isDrink(name), ...shelfGuess(name), src: 'Livsmedelsverket' };
   }
   /* Produkt från Open Food Facts till appens format */
   function product(h) {
     const x = h && h.nutriments || {}, kcal = Number(x['energy-kcal_100g'] ?? x['energy-kj_100g'] / 4.184), p = Number(x.proteins_100g || 0);
-    const name = String(h && (h.product_name_sv || h.product_name) || '').trim();
+    /* "Cola, cola" blir "Cola" */
+    const name = String(h && (h.product_name_sv || h.product_name) || '').split(/,(?!\d)/).map(y => y.trim()).filter((y, i, L) => y && L.findIndex(z => z.toLowerCase() === y.toLowerCase()) === i).join(', ');
     if (!name || !isFinite(kcal) || kcal < 0 || kcal > 950) return null;
     const brand = [].concat(h.brands || []).join(', ').replace(/\b[a-z]{2}:/g, '').split(',')[0].trim();
     const q = String(h.quantity || ''), m = q.match(/^\s*(\d+(?:[.,]\d+)?)\s*(kg|g|cl|dl|ml|l)\b/i);
     const pack = m ? parseFloat(m[1].replace(',', '.')) * { kg: 1000, g: 1, cl: 10, dl: 100, ml: 1, l: 1000 }[m[2].toLowerCase()] : 0, serv = Number(h.serving_quantity) || 0;
+    /* Drycker räknas i ml, även när databasen saknar enhet. Kaffe och te som säljs i gram är inte färdig dryck. */
+    const dryck = isDrink(name + ' ' + brand, [].concat(h.categories_tags || []).join(' ')) && !(m && /g$/i.test(m[2]) && /kaffe|\bte\b|choklad/.test(ascii(name)));
     const amount = serv > 0 && serv <= 1500 ? serv : pack > 0 && pack <= 500 ? pack : 100;
-    return { n: (brand && !name.toLowerCase().includes(brand.toLowerCase()) ? brand[0].toUpperCase() + brand.slice(1) + ' ' : '') + name, kcal: Math.round(kcal), p: r1(isFinite(p) ? p : 0), k: r1(Number(x.carbohydrates_100g) || 0), f: r1(Number(x.fat_100g) || 0), wat: r1(wet({ p, k: Number(x.carbohydrates_100g), f: Number(x.fat_100g) }, (Number(x.fiber_100g) || 0) + (Number(x.salt_100g) || 0) + 1)), amount: Math.round(amount), guess: amount === 100 && !serv, u: /l$/i.test(m ? m[2] : '') ? 'ml' : 'g', pack: Math.round(pack) || 0, serv: serv > 0 && serv <= 1500 ? r1(serv) : 0, dryck: isDrink(name + ' ' + brand, [].concat(h.categories_tags || []).join(' ')), ...shelfGuess(name, [].concat(h.categories_tags || []).join(' ')), src: 'Open Food Facts' };
+    return { n: (brand && !name.toLowerCase().includes(brand.toLowerCase()) ? brand[0].toUpperCase() + brand.slice(1) + ' ' : '') + name, kcal: Math.round(kcal), p: r1(isFinite(p) ? p : 0), k: r1(Number(x.carbohydrates_100g) || 0), f: r1(Number(x.fat_100g) || 0), wat: r1(wet({ p, k: Number(x.carbohydrates_100g), f: Number(x.fat_100g) }, (Number(x.fiber_100g) || 0) + (Number(x.salt_100g) || 0) + 1)), amount: Math.round(amount), guess: amount === 100 && !serv, u: dryck || /l$/i.test(m ? m[2] : '') ? 'ml' : 'g', pack: Math.round(pack) || 0, serv: serv > 0 && serv <= 1500 ? r1(serv) : 0, dryck, ...shelfGuess(name, [].concat(h.categories_tags || []).join(' ')), src: 'Open Food Facts' };
   }
 
   /* Ligger man efter? Används för påminnelser */
